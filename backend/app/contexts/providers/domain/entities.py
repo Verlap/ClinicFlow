@@ -29,7 +29,8 @@ def _validate_timezone(name: str) -> str:
         raise InvalidProviderDataError(f"La zona horaria '{name}' no es una zona IANA válida.")
     try:
         ZoneInfo(key)
-    except (ZoneInfoNotFoundError, ValueError) as error:
+    except (ZoneInfoNotFoundError, ValueError, OSError) as error:
+        # OSError: with the tzdata package a region name such as "America" is a directory.
         raise InvalidProviderDataError(
             f"La zona horaria '{name}' no es una zona IANA válida."
         ) from error

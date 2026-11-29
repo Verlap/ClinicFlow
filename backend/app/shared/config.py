@@ -41,7 +41,8 @@ class Settings(BaseSettings):
     def _validate_timezone(cls, value: str) -> str:
         try:
             ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
+        except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+            # OSError: with the tzdata package a region such as "America" is a directory.
             msg = f"DEFAULT_TIMEZONE must be a valid IANA time zone name, got {value!r}"
             raise ValueError(msg) from exc
         return value

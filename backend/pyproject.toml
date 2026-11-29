@@ -11,6 +11,7 @@ dependencies = [
     "pydantic>=2",
     "pydantic-settings>=2.16.3",
     "sqlalchemy[asyncio]>=2.0",
+    "tzdata>=2026.6",
     "uvicorn[standard]>=0.55.0",
 ]
 
@@ -96,6 +97,8 @@ markers = [
 [tool.coverage.run]
 source = ["app"]
 branch = true
+# Async SQLAlchemy runs code in greenlets; without this, lines after awaits look uncovered.
+concurrency = ["greenlet", "thread"]
 
 [tool.coverage.report]
 show_missing = true

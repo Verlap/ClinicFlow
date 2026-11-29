@@ -1,7 +1,11 @@
+from collections.abc import AsyncIterator
+
 from fastapi import FastAPI
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import __version__
+from app.shared.infrastructure.db import create_engine, create_session_factory, get_session
 
 
 async def test_health_returns_ok_with_version_and_environment(client: AsyncClient) -> None:
@@ -65,3 +69,35 @@ def test_openapi_documents_health_endpoint(app: FastAPI) -> None:
     assert health_schema["examples"] == [
         {"status": "ok", "version": "0.1.0", "environment": "production"},
     ]
+
+
+async def test_health_with_db_reports_unavailable_database(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    # Port 1 refuses connections immediately: no real database is involved.
+    engine = create_engine("postgresql+psycopg://user:pass@127.0.0.1:1/none")
+
+    async def _unreachable_session() -> AsyncIterator[AsyncSession]:
+        async with create_session_factory(engine)() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = _unreachable_session
+    try:
+        response = await client.get("/api/v1/health", params={"db": "true"})
+    finally:
+        await engine.dispose()
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "ok",
+        "version": __version__,
+        "environment": "test",
+        "database": "unavailable",
+    }
+
+
+def test_openapi_documents_health_db_parameter_and_503(app: FastAPI) -> None:
+    operation = app.openapi()["paths"]["/api/v1/health"]["get"]
+
+    assert [parameter["name"] for parameter in operation["parameters"]] == ["db"]
+    assert "503" in operation["responses"]

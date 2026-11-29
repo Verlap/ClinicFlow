@@ -4,7 +4,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.contexts.providers.presentation.router import router as providers_router
+from app.contexts.scheduling.presentation.router import router as appointments_router
 from app.shared.config import get_settings
+from app.shared.presentation.errors import register_exception_handlers
 from app.shared.presentation.health import router as health_router
 
 DESCRIPTION = (
@@ -35,7 +38,12 @@ def create_app() -> FastAPI:
         allow_credentials=False,
     )
 
+    # Domain errors become HTTP responses only through these global handlers (docs/02).
+    register_exception_handlers(app)
+
     app.include_router(health_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(providers_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(appointments_router, prefix=settings.API_V1_PREFIX)
 
     return app
 
