@@ -73,8 +73,10 @@ def test_app_env_rejects_unknown_value(clean_env: pytest.MonkeyPatch) -> None:
         Settings(_env_file=None)
 
 
-def test_default_timezone_must_be_valid_iana_name(clean_env: pytest.MonkeyPatch) -> None:
-    clean_env.setenv("DEFAULT_TIMEZONE", "Mars/Olympus_Mons")
+# "America" is a directory inside the tzdata package: ZoneInfo raises IsADirectoryError.
+@pytest.mark.parametrize("zone", ["Mars/Olympus_Mons", "America"])
+def test_default_timezone_must_be_valid_iana_name(clean_env: pytest.MonkeyPatch, zone: str) -> None:
+    clean_env.setenv("DEFAULT_TIMEZONE", zone)
 
     with pytest.raises(ValidationError, match="IANA"):
         Settings(_env_file=None)
