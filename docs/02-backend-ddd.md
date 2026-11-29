@@ -1,0 +1,611 @@
+# Backend DDD: contextos `scheduling` y `providers`
+
+## Plantilla de un bounded context
+
+```text
+app/contexts/<contexto>/
+├── domain/
+│   ├── entities.py
+│   ├── value_objects.py
+│   ├── exceptions.py
+│   ├── repositories.py        # Protocols de repositorio
+│   └── events.py              # opcional, eventos de dominio
+├── application/
+│   ├── commands.py            # dataclasses inmutables de entrada (escrituras)
+│   ├── queries.py             # dataclasses de entrada (lecturas)
+│   ├── ports.py               # Protocols hacia otros contextos o servicios externos
+│   └── use_cases.py
+├── infrastructure/
+│   ├── models.py              # modelos ORM SQLAlchemy 2.0 (Mapped / mapped_column)
+│   ├── mappers.py             # to_domain / to_orm
+│   ├── repositories.py        # implementaciones concretas
+│   ├── adapters.py            # implementaciones de ports.py
+│   └── dependencies.py        # factorías para FastAPI Depends
+└── presentation/
+    ├── schemas.py             # Pydantic v2 request/response
+    └── router.py
+```
+
+## Kernel compartido (`app/shared/`)
+
+- `shared/domain/exceptions.py`: `DomainError(Exception)` con atributo de clase `code: str` (ej. `"slot_overlap"`) usado en la respuesta HTTP. Subclases base reutilizables: `EntityNotFoundError` (`code="not_found"`), `BusinessRuleViolation` (`code="business_rule_violation"`), `ConflictError` (`code="conflict"`).
+- `shared/domain/clock.py`: `Clock` (Protocol con `now() -> datetime` en UTC) y `SystemClock`. Las entidades y casos de uso reciben `now` o un `Clock` para que las pruebas sean deterministas.
+- `shared/application/unit_of_work.py`: `UnitOfWork` (Protocol) con `commit()` y `rollback()` async.
+- `shared/infrastructure/db.py`: `create_async_engine`, `async_sessionmaker(expire_on_commit=False)`, `Base(DeclarativeBase)`, `SqlAlchemyUnitOfWork(session)`, dependencia `get_session()` que abre una sesión por request y hace rollback si hay excepción.
+- `shared/presentation/errors.py`: schema `ErrorResponse` y registro de exception handlers (ver "Mapeo de errores").
+
+## Comunicación entre contextos
+
+- `scheduling` necesita saber si un profesional existe, está activo, su zona horaria y sus bloques de trabajo. Lo pide mediante el puerto `ProviderGateway` definido en `scheduling/application/ports.py`, que devuelve un `ProviderSnapshot` (dataclass propia de `scheduling`).
+- `providers` necesita las franjas ocupadas para calcular disponibilidad. Lo pide mediante el puerto `BusySlotsReader` definido en `providers/application/ports.py`.
+- Las implementaciones viven en `infrastructure/adapters.py` de cada contexto y llaman a los **casos de uso/consultas de aplicación** del otro contexto, nunca a sus modelos ORM ni a sus tablas directamente.
+- Las únicas referencias cruzadas en la base de datos son claves foráneas por ID.
+
+---
+
+## Contexto `providers`
+
+### Dominio
+- **`Specialty`** (value object): texto normalizado (trim, 2–80 caracteres).
+- **`WorkingBlock`** (value object): `weekday` (0 = lunes … 6 = domingo), `start_time` y `end_time` (`time`, hora local del profesional), `slot_minutes` (15, 20, 30, 45 o 60). Regla: `start_time < end_time`.
+- **`Provider`** (aggregate root): `id`, `full_name`, `specialty`, `timezone` (nombre IANA, validado con `zoneinfo.ZoneInfo`), `is_active`, `working_blocks: list[WorkingBlock]`, `created_at`.
+  - Regla: los bloques del mismo `weekday` no pueden solaparse (`OverlappingWorkingBlocksError`).
+  - Métodos: `register(...)`, `replace_schedule(blocks)`, `deactivate()`, `activate()`.
+
+### Cálculo de disponibilidad (`GetProviderAvailability`)
+Entrada: `provider_id`, `date` (fecha local del profesional).
+1. Obtener el profesional (404 si no existe). Si está inactivo, devolver lista vacía.
+2. Tomar los bloques cuyo `weekday` coincide con `date.weekday()`.
+3. Por cada bloque, generar slots consecutivos de `slot_minutes` desde `start_time`; descartar el último si no cabe completo.
+4. Convertir cada slot a datetime con la zona horaria del profesional y luego a UTC.
+5. Pedir a `BusySlotsReader` las citas activas del profesional en ese día (rango UTC del día local).
+6. Excluir slots que se solapan con citas activas y slots cuyo inicio ya pasó (`clock.now()`).
+7. Devolver la lista ordenada de `{starts_at, ends_at}` en UTC.
+
+### Tablas
+- `providers`: `id UUID PK`, `full_name VARCHAR(120) NOT NULL`, `specialty VARCHAR(80) NOT NULL` (índice), `timezone VARCHAR(64) NOT NULL DEFAULT 'America/Bogota'`, `is_active BOOLEAN NOT NULL DEFAULT true`, `created_at TIMESTAMPTZ NOT NULL`.
+- `provider_working_blocks`: `id UUID PK`, `provider_id UUID FK providers(id) ON DELETE CASCADE` (índice), `weekday SMALLINT NOT NULL CHECK (weekday BETWEEN 0 AND 6)`, `start_time TIME NOT NULL`, `end_time TIME NOT NULL`, `slot_minutes SMALLINT NOT NULL`, `CHECK (start_time < end_time)`.
+
+---
+
+## Contexto `scheduling`
+
+### Dominio
+- **`TimeSlot`** (value object): `starts_at`, `ends_at`. Exige zona horaria (`tzinfo` no nulo), normaliza a UTC, exige `ends_at > starts_at`, duración máxima 4 horas. Método `overlaps(other)` sobre intervalos semiabiertos `[inicio, fin)`.
+- **`PatientContact`** (value object): `name` (trim, 2–120 caracteres) y `email` (trim, minúsculas, formato básico). La validación estricta de email la hace Pydantic en la entrada; el dominio solo garantiza invariantes mínimas.
+- **`AppointmentStatus`** (enum): `scheduled`, `confirmed`, `completed`, `cancelled`, `no_show`.
+  - Terminales: `completed`, `cancelled`, `no_show`.
+  - Bloquean agenda: `scheduled`, `confirmed`.
+  - Transiciones válidas:
+    - `scheduled` → `confirmed`, `cancelled`, `no_show`
+    - `confirmed` → `completed`, `cancelled`, `no_show`
+- **`Appointment`** (aggregate root): `id`, `provider_id`, `patient: PatientContact`, `time_slot`, `status`, `reason` (máx. 500), `created_at`, `updated_at`.
+  - `schedule(...)` (fábrica): no permite inicio en el pasado.
+  - `reschedule(new_slot, now)`: no permitido en estado terminal; no permite inicio en el pasado.
+  - `change_status(next_status, now)`: valida la transición.
+  - Opcional: registrar eventos de dominio (`AppointmentScheduled`, `AppointmentRescheduled`, `AppointmentStatusChanged`) en una lista interna para un futuro contexto `notifications`.
+
+### Reglas de negocio (todas con prueba unitaria)
+1. `TimeSlot` sin zona horaria → `InvalidTimeSlotError`.
+2. `ends_at <= starts_at` o duración > 4 h → `InvalidTimeSlotError`.
+3. Inicio en el pasado al agendar o reprogramar → `InvalidTimeSlotError`.
+4. Profesional inexistente → `ProviderNotFoundError` (404).
+5. Profesional inactivo → `ProviderUnavailableError` (422).
+6. El slot debe caer completo dentro de un `WorkingBlock` del profesional, evaluado en su zona horaria → `OutsideWorkingHoursError` (422).
+7. Solapamiento con otra cita activa del mismo profesional → `SlotOverlapError` (409). En reprogramación se excluye la propia cita.
+8. Transición de estado inválida → `InvalidStatusTransitionError` (422).
+9. Reprogramar una cita terminal → `InvalidStatusTransitionError` (422).
+
+### Casos de uso
+| Caso de uso | Flujo |
+|---|---|
+| `ScheduleAppointment` | Construir `TimeSlot` → `ProviderGateway.get_snapshot` (reglas 4–6) → `repo.find_overlapping_active` (regla 7) → `Appointment.schedule` → `repo.add` → `uow.commit()`. |
+| `RescheduleAppointment` | Obtener cita (404) → nuevo `TimeSlot` → reglas 5–6 con el snapshot → `appointment.reschedule` → solapamiento excluyendo su id → `repo.update` → `uow.commit()`. |
+| `ChangeAppointmentStatus` | Obtener cita (404) → `appointment.change_status` → `repo.update` → `uow.commit()`. |
+| `GetAppointment` | Obtener por id (404). |
+| `ListAppointments` | Filtros `provider_id`, `status`, `date_from`, `date_to`, `limit` (1–100), `offset`; orden por `starts_at` ascendente. |
+| `ListBusySlots` | Consulta usada por el adaptador `BusySlotsReader` de `providers`. |
+
+### Tabla `appointments`
+- `id UUID PK`
+- `provider_id UUID NOT NULL FK providers(id) ON DELETE RESTRICT` (índice)
+- `patient_name VARCHAR(120) NOT NULL`
+- `patient_email VARCHAR(180) NOT NULL`
+- `starts_at TIMESTAMPTZ NOT NULL`, `ends_at TIMESTAMPTZ NOT NULL`
+- `status VARCHAR(16) NOT NULL` (índice) con `CHECK (status IN ('scheduled','confirmed','completed','cancelled','no_show'))`
+- `reason TEXT NULL`
+- `created_at TIMESTAMPTZ NOT NULL`, `updated_at TIMESTAMPTZ NOT NULL`
+- `CHECK (ends_at > starts_at)`
+- Índice compuesto `(provider_id, starts_at, ends_at)`
+
+### Defensa contra condiciones de carrera
+La verificación de solapamiento en el caso de uso no basta si dos peticiones llegan a la vez. La garantía final la da PostgreSQL con una restricción de exclusión, creada en una migración Alembic con `op.execute`:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+ALTER TABLE appointments
+  ADD CONSTRAINT appointments_no_overlap
+  EXCLUDE USING gist (
+    provider_id WITH =,
+    tstzrange(starts_at, ends_at, '[)') WITH &&
+  )
+  WHERE (status IN ('scheduled', 'confirmed'));
+```
+
+El repositorio captura `sqlalchemy.exc.IntegrityError` cuyo nombre de restricción sea `appointments_no_overlap` y lanza `SlotOverlapError`. Esto se documenta en un ADR y se prueba en integración con dos inserciones concurrentes.
+
+---
+
+## Persistencia (SQLAlchemy 2.0)
+- Modelos con `Mapped[...]` y `mapped_column`, tipos `Uuid`, `DateTime(timezone=True)`, `Time`, `SmallInteger`.
+- Los modelos ORM nunca salen de `infrastructure/`. Los repositorios devuelven entidades de dominio vía `mappers.py`.
+- Repositorios reciben la `AsyncSession` por constructor; no hacen `commit` (lo hace la Unit of Work).
+- `alembic/env.py` importa los `models.py` de todos los contextos para que `--autogenerate` los vea, y lee la URL desde `Settings`. Alembic corre en modo async con el mismo driver psycopg.
+- Convención de nombres de restricciones en `Base.metadata` (`ix_`, `uq_`, `ck_`, `fk_`, `pk_`) para migraciones estables.
+
+## Presentación (FastAPI + Pydantic v2)
+- Schemas de entrada con `AwareDatetime` (rechaza fechas sin zona horaria), `EmailStr`, `Field(min_length, max_length)` y `model_validator` para `ends_at > starts_at`.
+- Schemas de salida con `ConfigDict(from_attributes=True)` cuando aplique; la conversión entidad → response se hace en una función `to_response` del router.
+- Routers registrados en `app/main.py` con prefijo `settings.API_V1_PREFIX`.
+- Dependencias en `infrastructure/dependencies.py`: `get_appointment_repository(session)`, `get_provider_gateway(session)`, `get_uow(session)`, `get_clock()`. El router recibe los casos de uso ya construidos (`Depends(get_schedule_appointment_use_case)`).
+- Cada endpoint con `summary`, `description`, `responses` documentando sus errores y ejemplos en los schemas (`json_schema_extra`), para que `/docs` luzca en el portafolio.
+
+## Mapeo de errores (handlers globales en `main.py`)
+Formato único de error en `docs/04-api-contract.md`.
+
+| Excepción | HTTP | `code` |
+|---|---|---|
+| `EntityNotFoundError` y subclases (`AppointmentNotFoundError`, `ProviderNotFoundError`) | 404 | `not_found` |
+| `SlotOverlapError` | 409 | `slot_overlap` |
+| `InvalidTimeSlotError` | 422 | `invalid_time_slot` |
+| `InvalidStatusTransitionError` | 422 | `invalid_status_transition` |
+| `OutsideWorkingHoursError` | 422 | `outside_working_hours` |
+| `ProviderUnavailableError` | 422 | `provider_unavailable` |
+| `OverlappingWorkingBlocksError` | 422 | `overlapping_working_blocks` |
+| Otras `DomainError` | 422 | su `code` |
+| `RequestValidationError` (Pydantic) | 422 | `validation_error` con `details` por campo |
+| Excepción no controlada | 500 | `internal_error` (sin filtrar trazas; se registra en logs) |
+
+## Pruebas backend
+- **Unitarias (`tests/unit/`)**: sin base de datos ni red. Usar `InMemoryAppointmentRepository`, `FakeProviderGateway`, `FakeUnitOfWork` y `FixedClock` definidos en `tests/unit/fakes.py`. Cubrir cada regla de negocio, cada transición válida e inválida, bordes de solapamiento (citas contiguas `10:00–10:30` y `10:30–11:00` no se solapan), zona horaria y cálculo de disponibilidad.
+- **Integración (`tests/integration/`)**: PostgreSQL real (`TEST_DATABASE_URL`). Fixture de sesión que aplica migraciones Alembic una vez y limpia tablas entre pruebas (`TRUNCATE ... CASCADE`). Cliente `httpx.AsyncClient` con `ASGITransport`. Cubrir todos los endpoints, códigos y formato de error, y la prueba de concurrencia (dos `POST` simultáneos con `asyncio.gather` → un `201` y un `409`).
+- Marcar integración con `@pytest.mark.integration` para poder correr solo unitarias.
+- Configurar `asyncio_mode = "auto"` en `pyproject.toml`.
+
+## Seed (`app/scripts/seed.py`)
+Idempotente (usa IDs fijos o `ON CONFLICT DO NOTHING`). Crea 4–6 profesionales de distintas especialidades con horario lunes–viernes en `America/Bogota`, y 10–15 citas en los próximos 7 días con estados variados. Las fechas se calculan relativas a "hoy" para que la demo siempre tenga datos futuros.
+
+---
+
+## Apéndice: código de referencia del dominio `scheduling`
+
+Punto de partida revisado del diseño acordado. Se puede ajustar, pero respetando las reglas anteriores.
+
+### `app/shared/domain/exceptions.py`
+```python
+class DomainError(Exception):
+    """Base de los errores de reglas de negocio."""
+
+    code: str = "domain_error"
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+class EntityNotFoundError(DomainError):
+    code = "not_found"
+
+
+class BusinessRuleViolation(DomainError):
+    code = "business_rule_violation"
+
+
+class ConflictError(DomainError):
+    code = "conflict"
+```
+
+### `app/shared/domain/clock.py`
+```python
+from datetime import UTC, datetime
+from typing import Protocol
+
+
+class Clock(Protocol):
+    def now(self) -> datetime: ...
+
+
+class SystemClock:
+    def now(self) -> datetime:
+        return datetime.now(UTC)
+```
+
+### `app/contexts/scheduling/domain/exceptions.py`
+```python
+from app.shared.domain.exceptions import (
+    BusinessRuleViolation,
+    ConflictError,
+    EntityNotFoundError,
+)
+
+
+class AppointmentNotFoundError(EntityNotFoundError):
+    pass
+
+
+class ProviderNotFoundError(EntityNotFoundError):
+    pass
+
+
+class InvalidTimeSlotError(BusinessRuleViolation):
+    code = "invalid_time_slot"
+
+
+class InvalidStatusTransitionError(BusinessRuleViolation):
+    code = "invalid_status_transition"
+
+
+class InvalidPatientDataError(BusinessRuleViolation):
+    code = "invalid_patient_data"
+
+
+class ProviderUnavailableError(BusinessRuleViolation):
+    code = "provider_unavailable"
+
+
+class OutsideWorkingHoursError(BusinessRuleViolation):
+    code = "outside_working_hours"
+
+
+class SlotOverlapError(ConflictError):
+    code = "slot_overlap"
+```
+
+### `app/contexts/scheduling/domain/value_objects.py`
+```python
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+
+from .exceptions import (
+    InvalidPatientDataError,
+    InvalidStatusTransitionError,
+    InvalidTimeSlotError,
+)
+
+MAX_APPOINTMENT_DURATION = timedelta(hours=4)
+
+
+class AppointmentStatus(StrEnum):
+    SCHEDULED = "scheduled"
+    CONFIRMED = "confirmed"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+    NO_SHOW = "no_show"
+
+    @property
+    def is_terminal(self) -> bool:
+        return self in _TERMINAL
+
+    @property
+    def blocks_schedule(self) -> bool:
+        return self in _BLOCKING
+
+    def transition_to(self, next_status: "AppointmentStatus") -> "AppointmentStatus":
+        if next_status not in _ALLOWED[self]:
+            raise InvalidStatusTransitionError(
+                f"No se puede cambiar el estado de '{self.value}' a '{next_status.value}'."
+            )
+        return next_status
+
+
+_TERMINAL = frozenset(
+    {AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW}
+)
+_BLOCKING = frozenset({AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED})
+_ALLOWED: dict[AppointmentStatus, frozenset[AppointmentStatus]] = {
+    AppointmentStatus.SCHEDULED: frozenset(
+        {AppointmentStatus.CONFIRMED, AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW}
+    ),
+    AppointmentStatus.CONFIRMED: frozenset(
+        {AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW}
+    ),
+    AppointmentStatus.COMPLETED: frozenset(),
+    AppointmentStatus.CANCELLED: frozenset(),
+    AppointmentStatus.NO_SHOW: frozenset(),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class TimeSlot:
+    starts_at: datetime
+    ends_at: datetime
+
+    def __post_init__(self) -> None:
+        if self.starts_at.tzinfo is None or self.ends_at.tzinfo is None:
+            raise InvalidTimeSlotError("Las fechas deben incluir zona horaria.")
+        start = self.starts_at.astimezone(UTC)
+        end = self.ends_at.astimezone(UTC)
+        if end <= start:
+            raise InvalidTimeSlotError("La hora de fin debe ser posterior a la de inicio.")
+        if end - start > MAX_APPOINTMENT_DURATION:
+            raise InvalidTimeSlotError("Una cita no puede durar más de 4 horas.")
+        object.__setattr__(self, "starts_at", start)
+        object.__setattr__(self, "ends_at", end)
+
+    def overlaps(self, other: "TimeSlot") -> bool:
+        # Intervalos semiabiertos [inicio, fin): citas contiguas no se solapan.
+        return self.starts_at < other.ends_at and other.starts_at < self.ends_at
+
+    def starts_before(self, moment: datetime) -> bool:
+        return self.starts_at < moment.astimezone(UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class PatientContact:
+    name: str
+    email: str
+
+    def __post_init__(self) -> None:
+        name = " ".join(self.name.split())
+        email = self.email.strip().lower()
+        if not 2 <= len(name) <= 120:
+            raise InvalidPatientDataError("El nombre del paciente debe tener entre 2 y 120 caracteres.")
+        if "@" not in email or len(email) > 180:
+            raise InvalidPatientDataError("El correo del paciente no es válido.")
+        object.__setattr__(self, "name", name)
+        object.__setattr__(self, "email", email)
+```
+
+### `app/contexts/scheduling/domain/entities.py`
+```python
+from dataclasses import dataclass, field
+from datetime import datetime
+from uuid import UUID, uuid4
+
+from .exceptions import InvalidStatusTransitionError, InvalidTimeSlotError
+from .value_objects import AppointmentStatus, PatientContact, TimeSlot
+
+
+@dataclass(slots=True)
+class Appointment:
+    provider_id: UUID
+    patient: PatientContact
+    time_slot: TimeSlot
+    created_at: datetime
+    updated_at: datetime
+    status: AppointmentStatus = AppointmentStatus.SCHEDULED
+    reason: str | None = None
+    id: UUID = field(default_factory=uuid4)
+
+    @classmethod
+    def schedule(
+        cls,
+        *,
+        provider_id: UUID,
+        patient: PatientContact,
+        time_slot: TimeSlot,
+        now: datetime,
+        reason: str | None = None,
+    ) -> "Appointment":
+        if time_slot.starts_before(now):
+            raise InvalidTimeSlotError("No se puede agendar una cita en el pasado.")
+        clean_reason = reason.strip() if reason else None
+        return cls(
+            provider_id=provider_id,
+            patient=patient,
+            time_slot=time_slot,
+            reason=clean_reason or None,
+            created_at=now,
+            updated_at=now,
+        )
+
+    def reschedule(self, new_slot: TimeSlot, *, now: datetime) -> None:
+        if self.status.is_terminal:
+            raise InvalidStatusTransitionError(
+                f"No se puede reprogramar una cita en estado '{self.status.value}'."
+            )
+        if new_slot.starts_before(now):
+            raise InvalidTimeSlotError("La nueva fecha no puede estar en el pasado.")
+        self.time_slot = new_slot
+        self.updated_at = now
+
+    def change_status(self, next_status: AppointmentStatus, *, now: datetime) -> None:
+        self.status = self.status.transition_to(next_status)
+        self.updated_at = now
+```
+
+### `app/contexts/scheduling/domain/repositories.py`
+```python
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+from .entities import Appointment
+from .value_objects import AppointmentStatus
+
+
+class AppointmentRepository(Protocol):
+    async def get(self, appointment_id: UUID) -> Appointment | None: ...
+
+    async def add(self, appointment: Appointment) -> None: ...
+
+    async def update(self, appointment: Appointment) -> None: ...
+
+    async def find_overlapping_active(
+        self,
+        *,
+        provider_id: UUID,
+        starts_at: datetime,
+        ends_at: datetime,
+        exclude_id: UUID | None = None,
+    ) -> list[Appointment]: ...
+
+    async def list(
+        self,
+        *,
+        provider_id: UUID | None = None,
+        status: AppointmentStatus | None = None,
+        date_from: datetime | None = None,
+        date_to: datetime | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> tuple[list[Appointment], int]: ...
+```
+
+### `app/contexts/scheduling/application/ports.py`
+```python
+from dataclasses import dataclass
+from datetime import time
+from typing import Protocol
+from uuid import UUID
+
+
+@dataclass(frozen=True, slots=True)
+class WorkingWindow:
+    weekday: int  # 0 = lunes
+    start_time: time
+    end_time: time
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderSnapshot:
+    id: UUID
+    is_active: bool
+    timezone: str
+    working_windows: tuple[WorkingWindow, ...]
+
+
+class ProviderGateway(Protocol):
+    async def get_snapshot(self, provider_id: UUID) -> ProviderSnapshot | None: ...
+```
+
+### `app/contexts/scheduling/application/use_cases.py` (extracto)
+```python
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from app.shared.application.unit_of_work import UnitOfWork
+from app.shared.domain.clock import Clock
+
+from ..domain.entities import Appointment
+from ..domain.exceptions import (
+    AppointmentNotFoundError,
+    OutsideWorkingHoursError,
+    ProviderNotFoundError,
+    ProviderUnavailableError,
+    SlotOverlapError,
+)
+from ..domain.repositories import AppointmentRepository
+from ..domain.value_objects import AppointmentStatus, PatientContact, TimeSlot
+from .commands import (
+    ChangeAppointmentStatusCommand,
+    RescheduleAppointmentCommand,
+    ScheduleAppointmentCommand,
+)
+from .ports import ProviderGateway, ProviderSnapshot
+
+
+def _ensure_within_working_hours(slot: TimeSlot, provider: ProviderSnapshot) -> None:
+    tz = ZoneInfo(provider.timezone)
+    local_start = slot.starts_at.astimezone(tz)
+    local_end = slot.ends_at.astimezone(tz)
+    if local_start.date() != local_end.date():
+        raise OutsideWorkingHoursError("La cita debe empezar y terminar el mismo día.")
+    fits = any(
+        window.weekday == local_start.weekday()
+        and window.start_time <= local_start.time()
+        and local_end.time() <= window.end_time
+        for window in provider.working_windows
+    )
+    if not fits:
+        raise OutsideWorkingHoursError("El horario está fuera de la jornada del profesional.")
+
+
+class _AppointmentUseCase:
+    def __init__(
+        self,
+        repository: AppointmentRepository,
+        providers: ProviderGateway,
+        uow: UnitOfWork,
+        clock: Clock,
+    ) -> None:
+        self._repository = repository
+        self._providers = providers
+        self._uow = uow
+        self._clock = clock
+
+    async def _get_appointment(self, appointment_id: UUID) -> Appointment:
+        appointment = await self._repository.get(appointment_id)
+        if appointment is None:
+            raise AppointmentNotFoundError(f"No existe la cita {appointment_id}.")
+        return appointment
+
+    async def _get_available_provider(self, provider_id: UUID) -> ProviderSnapshot:
+        provider = await self._providers.get_snapshot(provider_id)
+        if provider is None:
+            raise ProviderNotFoundError(f"No existe el profesional {provider_id}.")
+        if not provider.is_active:
+            raise ProviderUnavailableError("El profesional no está recibiendo citas.")
+        return provider
+
+    async def _ensure_no_overlap(
+        self, provider_id: UUID, slot: TimeSlot, exclude_id: UUID | None = None
+    ) -> None:
+        overlapping = await self._repository.find_overlapping_active(
+            provider_id=provider_id,
+            starts_at=slot.starts_at,
+            ends_at=slot.ends_at,
+            exclude_id=exclude_id,
+        )
+        if overlapping:
+            raise SlotOverlapError("El profesional ya tiene una cita activa en ese horario.")
+
+
+class ScheduleAppointment(_AppointmentUseCase):
+    async def execute(self, cmd: ScheduleAppointmentCommand) -> Appointment:
+        slot = TimeSlot(starts_at=cmd.starts_at, ends_at=cmd.ends_at)
+        provider = await self._get_available_provider(cmd.provider_id)
+        _ensure_within_working_hours(slot, provider)
+        await self._ensure_no_overlap(cmd.provider_id, slot)
+
+        appointment = Appointment.schedule(
+            provider_id=cmd.provider_id,
+            patient=PatientContact(name=cmd.patient_name, email=cmd.patient_email),
+            time_slot=slot,
+            reason=cmd.reason,
+            now=self._clock.now(),
+        )
+        await self._repository.add(appointment)
+        await self._uow.commit()
+        return appointment
+
+
+class RescheduleAppointment(_AppointmentUseCase):
+    async def execute(self, cmd: RescheduleAppointmentCommand) -> Appointment:
+        appointment = await self._get_appointment(cmd.appointment_id)
+        new_slot = TimeSlot(starts_at=cmd.starts_at, ends_at=cmd.ends_at)
+        provider = await self._get_available_provider(appointment.provider_id)
+        _ensure_within_working_hours(new_slot, provider)
+
+        appointment.reschedule(new_slot, now=self._clock.now())
+        await self._ensure_no_overlap(appointment.provider_id, new_slot, exclude_id=appointment.id)
+
+        await self._repository.update(appointment)
+        await self._uow.commit()
+        return appointment
+
+
+class ChangeAppointmentStatus(_AppointmentUseCase):
+    async def execute(self, cmd: ChangeAppointmentStatusCommand) -> Appointment:
+        appointment = await self._get_appointment(cmd.appointment_id)
+        appointment.change_status(AppointmentStatus(cmd.next_status), now=self._clock.now())
+        await self._repository.update(appointment)
+        await self._uow.commit()
+        return appointment
+```
+
+Notas sobre el extracto:
+- `cmd.next_status` llega ya validado como `AppointmentStatus` desde Pydantic; la conversión explícita protege a otros llamadores.
+- Si se prefieren clases de caso de uso más pequeñas, `ChangeAppointmentStatus` no necesita `ProviderGateway`; se puede separar la clase base. Lo importante es que las dependencias se inyecten por constructor.

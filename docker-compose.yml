@@ -1,0 +1,23 @@
+services:
+  db:
+    image: postgres:16
+    container_name: clinicflow-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: clinicflow
+      POSTGRES_PASSWORD: clinicflow
+      POSTGRES_DB: clinicflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - clinicflow-db-data:/var/lib/postgresql/data
+      # Crea la base clinicflow_test en el primer arranque del volumen.
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clinicflow -d clinicflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  clinicflow-db-data:
