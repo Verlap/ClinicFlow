@@ -34,3 +34,7 @@ Thumbs.db
 
 # Claude Code (configuracion local)
 .claude/settings.local.json
+
+# Skills de Claude Code (locales, no se versionan)
+.claude/skills/
+skills-lock.json
