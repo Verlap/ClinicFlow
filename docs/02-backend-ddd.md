@@ -48,9 +48,12 @@ app/contexts/<contexto>/
 ### Dominio
 - **`Specialty`** (value object): texto normalizado (trim, 2–80 caracteres).
 - **`WorkingBlock`** (value object): `weekday` (0 = lunes … 6 = domingo), `start_time` y `end_time` (`time`, hora local del profesional), `slot_minutes` (15, 20, 30, 45 o 60). Regla: `start_time < end_time`.
-- **`Provider`** (aggregate root): `id`, `full_name`, `specialty`, `timezone` (nombre IANA, validado con `zoneinfo.ZoneInfo`), `is_active`, `working_blocks: list[WorkingBlock]`, `created_at`.
-  - Regla: los bloques del mismo `weekday` no pueden solaparse (`OverlappingWorkingBlocksError`).
-  - Métodos: `register(...)`, `replace_schedule(blocks)`, `deactivate()`, `activate()`.
+- **`WorkingBlock`**, detalles: las horas son `time` sin zona horaria y en minutos exactos (`HH:MM`); como `end_time` debe ser posterior a `start_time` dentro del mismo día, el fin máximo es `23:59`.
+- **`Provider`** (aggregate root): `id`, `full_name`, `specialty`, `timezone` (nombre IANA, validado con `zoneinfo.ZoneInfo`), `is_active`, `working_blocks: tuple[WorkingBlock, ...]`, `created_at`.
+  - Regla: los bloques del mismo `weekday` no pueden solaparse (`OverlappingWorkingBlocksError`). Los bloques contiguos sí se permiten (intervalos semiabiertos).
+  - `working_blocks` es una tupla inmutable ordenada por (`weekday`, `start_time`, `end_time`): la única forma de cambiarla es `replace_schedule`, que valida antes de reemplazar, así que el invariante no se puede saltar mutando la colección y un horario inválido deja el anterior intacto.
+  - Se permite un horario vacío: el profesional existe, no ofrece disponibilidad y `scheduling` rechaza sus citas como `outside_working_hours`.
+  - Métodos: `register(...)`, `replace_schedule(blocks)`, `deactivate()`, `activate()`. Activar y desactivar son idempotentes y no tocan las citas existentes.
 
 ### Cálculo de disponibilidad (`GetProviderAvailability`)
 Entrada: `provider_id`, `date` (fecha local del profesional).
@@ -59,8 +62,18 @@ Entrada: `provider_id`, `date` (fecha local del profesional).
 3. Por cada bloque, generar slots consecutivos de `slot_minutes` desde `start_time`; descartar el último si no cabe completo.
 4. Convertir cada slot a datetime con la zona horaria del profesional y luego a UTC.
 5. Pedir a `BusySlotsReader` las citas activas del profesional en ese día (rango UTC del día local).
-6. Excluir slots que se solapan con citas activas y slots cuyo inicio ya pasó (`clock.now()`).
+6. Excluir slots que se solapan con citas activas y slots cuyo inicio ya pasó (`clock.now()`). Un slot que empieza exactamente en `now` sigue disponible, igual que en `scheduling`, que solo rechaza inicios anteriores a `now`.
 7. Devolver la lista ordenada de `{starts_at, ends_at}` en UTC.
+
+Si el profesional está inactivo o no tiene slots candidatos ese día, no se consulta `BusySlotsReader`.
+
+La generación de slots es una función pura en `providers/domain/availability.py`; el caso de uso solo obtiene el profesional y las franjas ocupadas.
+
+**Cambios de horario de verano** (zonas como `America/New_York`; `America/Bogota` no los tiene):
+- Las horas locales se asocian a la zona con `fold=0` (PEP 495): una hora ambigua (la hora repetida al atrasar el reloj) se resuelve como su primera ocurrencia, y una hora inexistente (el salto al adelantar el reloj) usa el desfase vigente antes de la transición.
+- Cada bloque se convierte primero a sus límites UTC y los slots avanzan en tiempo real transcurrido, así que todos duran exactamente `slot_minutes` y nunca se solapan. En días normales el resultado es idéntico a avanzar en hora local.
+- Un slot solo se conserva si su inicio y su fin locales caen dentro del bloque en la fecha pedida. Es la misma comprobación que hace `scheduling` antes de aceptar una cita, de modo que la disponibilidad nunca ofrece un hueco que el agendamiento rechace, y ningún slot empieza en una hora local inexistente.
+- El rango UTC del día local dura 23 o 25 horas en los días de transición.
 
 ### Tablas
 - `providers`: `id UUID PK`, `full_name VARCHAR(120) NOT NULL`, `specialty VARCHAR(80) NOT NULL` (índice), `timezone VARCHAR(64) NOT NULL DEFAULT 'America/Bogota'`, `is_active BOOLEAN NOT NULL DEFAULT true`, `created_at TIMESTAMPTZ NOT NULL`.
@@ -100,11 +113,15 @@ Entrada: `provider_id`, `date` (fecha local del profesional).
 | Caso de uso | Flujo |
 |---|---|
 | `ScheduleAppointment` | Construir `TimeSlot` → `ProviderGateway.get_snapshot` (reglas 4–6) → `repo.find_overlapping_active` (regla 7) → `Appointment.schedule` → `repo.add` → `uow.commit()`. |
-| `RescheduleAppointment` | Obtener cita (404) → nuevo `TimeSlot` → reglas 5–6 con el snapshot → `appointment.reschedule` → solapamiento excluyendo su id → `repo.update` → `uow.commit()`. |
+| `RescheduleAppointment` | Obtener cita (404) → nuevo `TimeSlot` → `appointment.ensure_can_reschedule` (reglas 3 y 9, sin modificar) → reglas 4–6 con el snapshot → solapamiento excluyendo su id (regla 7) → `appointment.reschedule` → `repo.update` → `uow.commit()`. Todas las reglas se comprueban **antes** de modificar la cita: si alguna falla, la cita queda igual y no se hace commit. |
 | `ChangeAppointmentStatus` | Obtener cita (404) → `appointment.change_status` → `repo.update` → `uow.commit()`. |
 | `GetAppointment` | Obtener por id (404). |
-| `ListAppointments` | Filtros `provider_id`, `status`, `date_from`, `date_to`, `limit` (1–100), `offset`; orden por `starts_at` ascendente. |
-| `ListBusySlots` | Consulta usada por el adaptador `BusySlotsReader` de `providers`. |
+| `ListAppointments` | Filtros `provider_id`, `status`, `date_from`, `date_to`, `limit` (1–100), `offset`; orden por `starts_at` ascendente (desempate por `id`). Parámetros inválidos → `InvalidQueryError` (`validation_error`, 422), error de aplicación que respalda la validación de Pydantic. |
+| `ListBusySlots` | Consulta usada por el adaptador `BusySlotsReader` de `providers`. Devuelve `BusySlot` (DTO de aplicación con `starts_at`/`ends_at` en UTC), no el value object `TimeSlot`. |
+
+Los repositorios de ambos contextos exponen la búsqueda paginada como `search(...)`, no `list(...)`: dentro de un `Protocol`, un método llamado `list` oculta el tipo `list[...]` en las anotaciones. Devuelve `(items, total)`, donde el total ignora `limit` y `offset`.
+
+`Appointment` registra eventos de dominio (`AppointmentScheduled`, `AppointmentRescheduled`, `AppointmentStatusChanged`) que se obtienen con `pull_events()`. Todavía ningún contexto los consume.
 
 ### Tabla `appointments`
 - `id UUID PK`
@@ -168,7 +185,7 @@ Formato único de error en `docs/04-api-contract.md`.
 | Excepción no controlada | 500 | `internal_error` (sin filtrar trazas; se registra en logs) |
 
 ## Pruebas backend
-- **Unitarias (`tests/unit/`)**: sin base de datos ni red. Usar `InMemoryAppointmentRepository`, `FakeProviderGateway`, `FakeUnitOfWork` y `FixedClock` definidos en `tests/unit/fakes.py`. Cubrir cada regla de negocio, cada transición válida e inválida, bordes de solapamiento (citas contiguas `10:00–10:30` y `10:30–11:00` no se solapan), zona horaria y cálculo de disponibilidad.
+- **Unitarias (`tests/unit/`)**: sin base de datos ni red. Los dobles comunes (`FixedClock`, `FakeUnitOfWork`) están en `tests/unit/fakes.py`; los de cada contexto (`InMemoryAppointmentRepository`, `FakeProviderGateway`, `InMemoryProviderRepository`, `FakeBusySlotsReader`) en `tests/unit/<contexto>/fakes.py`. Cubrir cada regla de negocio, cada transición válida e inválida, bordes de solapamiento (citas contiguas `10:00–10:30` y `10:30–11:00` no se solapan), zona horaria y cálculo de disponibilidad.
 - **Integración (`tests/integration/`)**: PostgreSQL real (`TEST_DATABASE_URL`). Fixture de sesión que aplica migraciones Alembic una vez y limpia tablas entre pruebas (`TRUNCATE ... CASCADE`). Cliente `httpx.AsyncClient` con `ASGITransport`. Cubrir todos los endpoints, códigos y formato de error, y la prueba de concurrencia (dos `POST` simultáneos con `asyncio.gather` → un `201` y un `409`).
 - Marcar integración con `@pytest.mark.integration` para poder correr solo unitarias.
 - Configurar `asyncio_mode = "auto"` en `pyproject.toml`.

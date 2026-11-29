@@ -65,6 +65,8 @@ Query opcional: `db=true`.
 ### `GET /providers`
 Query: `specialty` (opcional, coincidencia exacta sin distinguir mayúsculas), `active_only` (bool, por defecto `true`), `limit`, `offset`.
 
+Orden: `full_name` ascendente sin distinguir mayúsculas y, en caso de empate, `id` ascendente, para que las páginas sean estables.
+
 `200`
 ```json
 {
@@ -101,17 +103,26 @@ Query: `specialty` (opcional, coincidencia exacta sin distinguir mayúsculas), `
 ```
 Validaciones: `full_name` 2–120, `specialty` 2–80, `timezone` IANA válida, `weekday` 0–6, `start_time < end_time`, `slot_minutes` ∈ {15, 20, 30, 45, 60}, sin bloques solapados el mismo día.
 
+Reglas del horario:
+- `start_time` y `end_time` van en `HH:MM` (minutos exactos) y se interpretan en la zona horaria del profesional. Un bloque no puede terminar a medianoche: el fin máximo es `23:59`.
+- Bloques contiguos del mismo día (`08:00–12:00` y `12:00–16:00`) no se solapan.
+- `working_blocks` puede ser una lista vacía (o omitirse en el `POST`, por defecto `[]`): el profesional existe pero no ofrece huecos hasta que se le asigne un horario.
+- `full_name` y `specialty` se normalizan: se recortan los extremos y se colapsan los espacios repetidos.
+- En la respuesta los bloques salen ordenados por `weekday` y luego `start_time`.
+
 Respuestas: `201` con el profesional (mismo formato que un item del listado) · `422`.
 
 ### `GET /providers/{provider_id}`
 `200` profesional · `404`.
 
 ### `PUT /providers/{provider_id}/schedule`
-Body: `{ "working_blocks": [ ... ] }`. Reemplaza el horario completo. No afecta citas ya agendadas.
+Body: `{ "working_blocks": [ ... ] }`. Reemplaza el horario completo (mismas reglas que en el `POST`; una lista vacía deja al profesional sin horario). No afecta citas ya agendadas.
 `200` profesional · `404` · `422`.
 
 ### `PATCH /providers/{provider_id}/status`
-Body: `{ "is_active": false }`. `200` · `404`.
+Body: `{ "is_active": false }`. `200` · `404` · `422`.
+
+Idempotente: enviar el estado que el profesional ya tiene responde `200` sin cambios. Desactivar no cancela las citas existentes; solo impide agendar o reprogramar nuevas (`provider_unavailable`).
 
 ### `GET /providers/{provider_id}/availability?date=2026-12-02`
 `date` es la fecha local del profesional (requerida).
@@ -128,7 +139,11 @@ Body: `{ "is_active": false }`. `200` · `404`.
   ]
 }
 ```
-`404` si el profesional no existe. Profesional inactivo → `200` con `slots: []`.
+`404` si el profesional no existe. Profesional inactivo o sin bloques ese día → `200` con `slots: []`.
+
+- Un hueco cuyo inicio es exactamente el instante actual todavía se ofrece; los que empezaron antes no.
+- Solo se ofrecen huecos que `POST /appointments` aceptaría (mismo criterio de horario laboral en la zona del profesional).
+- En días de cambio de horario de verano cada hueco dura exactamente `slot_minutes` en tiempo real y nunca empieza en una hora local inexistente (ver `docs/02`, "Cálculo de disponibilidad").
 
 ---
 
