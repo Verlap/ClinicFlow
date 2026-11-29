@@ -29,6 +29,7 @@ Hoy el backend expone solo `GET /api/v1/health` y el frontend es un shell mínim
 
 ### Frontend (`frontend/`)
 - React 19, TypeScript 6 (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) y Vite 8.
+- [Bun](https://bun.sh/) como gestor de paquetes y ejecutor de scripts (`bun.lock`); Node.js LTS como runtime de Vite, Vitest y tsc.
 - Pruebas: Vitest 5 (entorno `jsdom`), React Testing Library, `@testing-library/user-event`, `@testing-library/jest-dom` y `vitest-axe`.
 - Calidad: ESLint 9 (flat config) con `typescript-eslint` type-aware, `eslint-plugin-jsx-a11y` (config `strict`), `react-hooks`, `react-refresh`, y Prettier.
 - TypeScript se mantiene en 6.0 porque `typescript-eslint` aún no soporta 6.1+; ESLint en 9 porque `eslint-plugin-jsx-a11y` declara soporte hasta esa versión.
@@ -62,7 +63,7 @@ docs/                       # roadmap, arquitectura, DDD, frontend y contrato de
 
 ## Cómo correrlo localmente
 
-Requisitos: `uv`, Node.js LTS y Docker (la base de datos solo es necesaria a partir de la Fase 3).
+Requisitos: `uv`, Bun, Node.js LTS y Docker (la base de datos solo es necesaria a partir de la Fase 3).
 
 ```bash
 # Base de datos
@@ -75,8 +76,8 @@ uv run uvicorn app.main:app --reload    # http://localhost:8000/docs
 
 # Frontend (desde frontend/)
 cp .env.example .env
-npm install
-npm run dev                             # http://localhost:5173
+bun install                             # solo la primera vez
+bun run dev                             # http://localhost:5173
 ```
 
 Comprobación rápida:
@@ -105,11 +106,11 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy app
 
 # Frontend (desde frontend/)
-npm run lint
-npm run typecheck        # tsc -b: revisa app, pruebas y vite.config.ts
-npm run test:run
-npm run build
-npm run format:check
+bun run lint
+bun run typecheck        # tsc -b: revisa app, pruebas y vite.config.ts
+bun run test:run         # Vitest; no usar `bun test` (es otro test runner)
+bun run build
+bun run format:check
 ```
 
 El CI ejecuta ruff, mypy y pytest con cobertura en el backend, y lint, typecheck, pruebas y build en el frontend. La migración `alembic upgrade head` se añadirá al CI en la Fase 3.

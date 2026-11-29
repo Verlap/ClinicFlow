@@ -70,24 +70,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Bun gestiona dependencias y scripts; Node es el runtime de Vite, Vitest y tsc.
       - name: Configurar Node
         uses: actions/setup-node@v4
         with:
           node-version: lts/*
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+
+      - name: Configurar Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Cache de Bun
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('frontend/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
 
       - name: Instalar dependencias
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Lint
-        run: npm run lint
+        run: bun run lint
 
       - name: Tipado
-        run: npm run typecheck
+        run: bun run typecheck
 
       - name: Pruebas
-        run: npm run test:run
+        run: bun run test:run
 
       - name: Build
-        run: npm run build
+        run: bun run build

@@ -174,7 +174,7 @@ En errores `409` del flujo de creación, además de anunciar, se refrescan los h
 
 ## Cliente HTTP y estado de servidor
 - `client.ts`: `apiFetch<T>(path, init)` sobre `fetch` con `VITE_API_URL`, `Content-Type: application/json`, timeout con `AbortController` (60 s, por el cold start), y conversión de respuestas no OK a `ApiError` usando el formato de `docs/04-api-contract.md`.
-- Tipos de request y response importados de `schema.d.ts` (generado con `openapi-typescript` desde `http://localhost:8000/openapi.json`; script `npm run gen:api`).
+- Tipos de request y response importados de `schema.d.ts` (generado con `openapi-typescript` desde `http://localhost:8000/openapi.json`; script `bun run gen:api`).
 - TanStack Query: `staleTime` de 30 s para listados, `retry: 1` solo en errores de red, nunca en 4xx. Claves de query centralizadas por módulo (`appointmentKeys`, `providerKeys`).
 
 ---
@@ -218,7 +218,7 @@ Vitest (entorno `jsdom`), React Testing Library, `@testing-library/user-event`, 
 
 ### Verificación antes de dar una tarea por terminada
 ```bash
-npm run lint && npm run typecheck && npm run test:run && npm run build
+bun run lint && bun run typecheck && bun run test:run && bun run build
 ```
 
 ## E2E opcional (Playwright)

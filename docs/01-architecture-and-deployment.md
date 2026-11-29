@@ -155,7 +155,7 @@ VITE_API_URL=http://localhost:8000/api/v1
 - La instancia gratuita se duerme tras ~15 min sin tráfico; la primera petición tarda (cold start). El frontend lo maneja (ver `docs/03`) y el README lo explica.
 
 ### Frontend → Vercel (Hobby) o Cloudflare Pages (Free)
-- Root Directory `frontend`, build `npm run build`, output `dist`.
+- Root Directory `frontend`, install `bun install`, build `bun run build`, output `dist` (Vercel y Cloudflare Pages detectan Bun por `bun.lock`).
 - Variable `VITE_API_URL=https://<backend>.onrender.com/api/v1`.
 - `frontend/vercel.json` para que las rutas SPA no den 404 al recargar:
   ```json
@@ -179,8 +179,8 @@ Se ejecuta en cada push y pull request. Dos jobs en paralelo:
 - `uv run pytest --cov=app --cov-report=term-missing`.
 
 **frontend**
-- `actions/setup-node` (Node LTS) con caché de npm, `npm ci`.
-- `npm run lint`, `npm run typecheck`, `npm run test:run`, `npm run build`.
+- `actions/setup-node` (Node LTS, runtime de las herramientas) y `oven-sh/setup-bun` con caché, `bun install --frozen-lockfile`.
+- `bun run lint`, `bun run typecheck`, `bun run test:run`, `bun run build`.
 
 ## README final (Fase 6)
 Debe incluir: descripción, enlaces de demo (frontend y `/docs`), capturas, diagrama de arquitectura (Mermaid), stack, decisiones técnicas con enlace a los ADR, sección de accesibilidad (cómo funciona el `LiveRegion`), cómo correrlo localmente, cómo correr las pruebas, y el aviso de cold start y pausa de Supabase en el plan gratuito.

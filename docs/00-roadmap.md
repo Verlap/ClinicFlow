@@ -19,7 +19,7 @@ Tareas:
 
 Criterios de aceptación:
 - `uv run pytest`, `uv run ruff check .`, `uv run mypy app` pasan.
-- `npm run typecheck`, `npm run lint`, `npm run test:run`, `npm run build` pasan.
+- `bun run typecheck`, `bun run lint`, `bun run test:run`, `bun run build` pasan.
 - `GET http://localhost:8000/api/v1/health` responde `200`.
 - CI en verde en GitHub.
 

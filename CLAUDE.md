@@ -66,15 +66,20 @@ uv run mypy app
 ```
 
 ### Frontend (desde `frontend/`)
+Bun es el gestor de paquetes y ejecutor de scripts (lockfile `bun.lock`); Node LTS sigue siendo el runtime de Vite, Vitest y tsc.
+- Usar siempre `bun run test` / `bun run test:run`. **Nunca** `bun test`: ejecuta el test runner propio de Bun, no Vitest.
+- No usar `bun --bun` ni `bunx --bun` con Vitest (jsdom no está soportado sobre el runtime de Bun).
+- Dependencias nuevas con `bun add` / `bun add -d`; nunca `npm install` (generaría un `package-lock.json`).
+
 ```bash
-npm install
-npm run dev            # Vite en :5173
-npm run test           # Vitest en modo watch
-npm run test:run       # Vitest una sola vez (CI)
-npm run typecheck      # tsc -b (todos los tsconfig tienen noEmit)
-npm run lint
-npm run build
-npm run gen:api        # regenera tipos desde el OpenAPI del backend
+bun install
+bun run dev            # Vite en :5173
+bun run test           # Vitest en modo watch
+bun run test:run       # Vitest una sola vez (CI)
+bun run typecheck      # tsc -b (todos los tsconfig tienen noEmit)
+bun run lint
+bun run build
+bun run gen:api        # regenera tipos desde el OpenAPI del backend
 ```
 
 ### Entorno local completo (desde la raíz)
