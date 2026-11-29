@@ -152,6 +152,11 @@ ALTER TABLE appointments
 
 El repositorio captura `sqlalchemy.exc.IntegrityError` cuyo nombre de restricción sea `appointments_no_overlap` y lanza `SlotOverlapError`. Esto se documenta en un ADR y se prueba en integración con dos inserciones concurrentes.
 
+Detalles de la implementación (`scheduling/infrastructure/repositories.py`):
+- **Candado por profesional.** Dos inserciones simultáneas que chocan en una restricción de exclusión pueden producir un *deadlock* en PostgreSQL: cada una inserta su entrada en el índice y espera a la transacción de la otra para comprobar la restricción. La víctima recibe `deadlock_detected` (un `OperationalError`, que llegaría como 500). Por eso, antes de escribir una cita en estado `scheduled` o `confirmed`, el repositorio toma `pg_advisory_xact_lock` con una clave derivada del `provider_id`. El segundo escritor llega a la restricción solo cuando el primero ya terminó su transacción, y falla de inmediato con `409 slot_overlap`. El candado es por transacción, así que también funciona detrás del Transaction pooler de Supabase. La restricción sigue siendo la garantía final: también protege escrituras que no pasen por el repositorio.
+- **SAVEPOINT.** `add` y `update` hacen `flush` dentro de `session.begin_nested()`. Si la restricción salta, solo se revierte el savepoint y la sesión queda utilizable; la dependencia `get_session` igualmente revierte toda la transacción, porque el error sale del endpoint.
+- Las pruebas de integración cubren la carrera de dos formas: dos `POST` simultáneos con `asyncio.gather`, y una variante que detiene ambas peticiones justo después de la verificación previa del caso de uso, para que siempre sea la base de datos la que detecta el segundo.
+
 ---
 
 ## Persistencia (SQLAlchemy 2.0)
@@ -159,13 +164,18 @@ El repositorio captura `sqlalchemy.exc.IntegrityError` cuyo nombre de restricci�
 - Los modelos ORM nunca salen de `infrastructure/`. Los repositorios devuelven entidades de dominio vía `mappers.py`.
 - Repositorios reciben la `AsyncSession` por constructor; no hacen `commit` (lo hace la Unit of Work).
 - `alembic/env.py` importa los `models.py` de todos los contextos para que `--autogenerate` los vea, y lee la URL desde `Settings`. Alembic corre en modo async con el mismo driver psycopg.
-- Convención de nombres de restricciones en `Base.metadata` (`ix_`, `uq_`, `ck_`, `fk_`, `pk_`) para migraciones estables.
+- Convención de nombres de restricciones en `Base.metadata` (`ix_`, `uq_`, `ck_`, `fk_`, `pk_`) para migraciones estables. En los modelos los `CHECK` llevan nombres cortos (`name="weekday_range"` produce `ck_provider_working_blocks_weekday_range`); en las migraciones el nombre completo va dentro de `op.f()`, porque Alembic aplica la convención también a sus operaciones.
+- La migración inicial `0001_initial_schema` se escribió a mano con el esquema completo de los dos contextos. `alembic check` verifica en local que los modelos coinciden con ella.
+- Las tres tablas tienen RLS activado sin políticas: el backend se conecta como dueño de las tablas (RLS no lo afecta) y la API automática de Supabase no puede leerlas ni escribirlas.
 
 ## Presentación (FastAPI + Pydantic v2)
 - Schemas de entrada con `AwareDatetime` (rechaza fechas sin zona horaria), `EmailStr`, `Field(min_length, max_length)` y `model_validator` para `ends_at > starts_at`.
-- Schemas de salida con `ConfigDict(from_attributes=True)` cuando aplique; la conversión entidad → response se hace en una función `to_response` del router.
+- Schemas de salida con `ConfigDict(from_attributes=True)` cuando aplique; la conversión entidad → response se hace en una función `to_response` (en el router de `providers` y en `schemas.py` de `scheduling`).
+- Las horas de jornada se aceptan y se devuelven como `HH:MM`. Las validaciones que comparan dos campos (`end_time > start_time`, `ends_at > starts_at`, `date_to >= date_from`) son `field_validator` sobre el segundo campo, para que `details[].field` nombre ese campo (con un `model_validator`, `field` quedaría vacío).
 - Routers registrados en `app/main.py` con prefijo `settings.API_V1_PREFIX`.
-- Dependencias en `infrastructure/dependencies.py`: `get_appointment_repository(session)`, `get_provider_gateway(session)`, `get_uow(session)`, `get_clock()`. El router recibe los casos de uso ya construidos (`Depends(get_schedule_appointment_use_case)`).
+- Dependencias en `infrastructure/dependencies.py` de cada contexto: repositorios, adaptadores (`get_provider_gateway(session)`, `get_busy_slots_reader(session)`) y una factoría por caso de uso. El router recibe los casos de uso ya construidos (`Depends(get_schedule_appointment_use_case)`).
+- Las dependencias comunes están una sola vez en `app/shared/presentation/dependencies.py`: `SessionDep` (sobre `get_session` de `shared/infrastructure/db.py`), `get_clock()` y `get_uow(session)`. Así las pruebas reemplazan la sesión y el reloj de toda la app con un único override. FastAPI resuelve `get_session` una vez por petición, de modo que los dos contextos comparten la misma sesión y transacción.
+- Los adaptadores entre contextos (`scheduling/infrastructure/adapters.py`, `providers/infrastructure/adapters.py`) son los únicos módulos que importan el otro contexto, y solo su capa `application` y su repositorio concreto. El "no existe" de `GetProvider` se reconoce por la `EntityNotFoundError` del kernel compartido, sin importar el dominio de `providers`.
 - Cada endpoint con `summary`, `description`, `responses` documentando sus errores y ejemplos en los schemas (`json_schema_extra`), para que `/docs` luzca en el portafolio.
 
 ## Mapeo de errores (handlers globales en `main.py`)
