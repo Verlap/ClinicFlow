@@ -13,10 +13,22 @@ El proyecto se construye por fases (ver [`docs/00-roadmap.md`](docs/00-roadmap.m
 | 2 | Contexto `providers` | Completada |
 | 3 | Persistencia (PostgreSQL + Alembic) y API REST | Completada |
 | 4 | Frontend base y sistema `LiveRegion` | Completada |
-| 5 | Flujos de citas y profesionales en el frontend | Pendiente |
+| 5 | Flujos de citas y profesionales en el frontend | Completada |
 | 6 | Despliegue y pulido | Pendiente |
 
-Hoy el backend expone la API REST completa de [`docs/04-api-contract.md`](docs/04-api-contract.md) sobre PostgreSQL. El frontend tiene el shell de la app (layout, navegación, 404), el cliente HTTP tipado y el sistema de anuncios accesibles; las pantallas de citas y profesionales llegan en la Fase 5.
+Hoy el backend expone la API REST completa de [`docs/04-api-contract.md`](docs/04-api-contract.md) sobre PostgreSQL, y el frontend cubre los flujos completos de citas y profesionales sobre esa API. Falta el despliegue (Fase 6).
+
+### Qué hace el frontend
+
+| Ruta | Pantalla |
+|---|---|
+| `/appointments` | Agenda: filtros por estado, profesional y rango de fechas (guardados en la URL), tabla paginada con horas en la zona del profesional |
+| `/appointments/new` | Nueva cita: profesional → fecha → hueco disponible → datos del paciente |
+| `/appointments/{id}` | Detalle: cambiar estado (solo las transiciones que permite el backend) y reprogramar eligiendo otro hueco |
+| `/providers` | Profesionales: listado con su horario semanal, opción de incluir inactivos |
+| `/providers/new` | Alta de profesional con editor de horario semanal (bloques por día, sin solapamientos) |
+
+Los errores de la API se tratan en un único punto: `409` (hueco ocupado) refresca los huecos y mantiene el foco en el formulario, `422` marca cada campo con `aria-invalid` y lleva el foco al primero, `404` y los errores de red se anuncian y muestran con opción de reintentar.
 
 ### Qué hace el backend
 
@@ -46,9 +58,9 @@ Todo anuncio para lectores de pantalla pasa por un único sistema `LiveRegion` (
 
 - **Cambio de página:** actualiza `document.title`, anuncia "Navegaste a ..." y mueve el foco al `<h1>` de la nueva página; no anuncia la carga inicial ni los cambios de query string.
 - **Cargas:** `useLoadingAnnouncement` solo anuncia las que duran más de 400 ms; si el backend gratuito tarda más de 3 s en responder (cold start), se anuncia y se muestra un aviso una vez por sesión.
-- **Notificaciones importantes:** éxito en `polite` y errores que bloquean la tarea en `assertive`. Si una acción anuncia algo justo antes de redirigir, ese mensaje se lee antes del anuncio de navegación.
+- **Notificaciones importantes:** éxito en `polite` ("Cita creada para Ana Pérez el miércoles 2 de diciembre a las 10:00") y errores que bloquean la tarea en `assertive` ("Ese horario ya no está disponible. Elige otro hueco."). Si una acción anuncia algo justo antes de redirigir, ese mensaje se lee antes del anuncio de navegación. Las recargas en segundo plano no anuncian nada, para no tapar el anuncio de la acción que las provocó.
 
-El layout incluye skip link, landmarks y `aria-current` en la navegación, y las pruebas pasan axe sobre cada página.
+El layout incluye skip link, landmarks y `aria-current` en la navegación. Los formularios tienen `<label>` visible en cada control, errores asociados con `aria-describedby` y foco al primer campo inválido; los huecos disponibles son un grupo de radio buttons navegable con flechas. Las pruebas pasan axe sobre cada página, cargada y con errores de formulario.
 
 ## Stack actual
 
@@ -62,6 +74,7 @@ El layout incluye skip link, landmarks y `aria-current` en la navegación, y las
 ### Frontend (`frontend/`)
 - React 19, TypeScript 6 (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) y Vite 8.
 - React Router 8, TanStack Query 5 y tipos de la API generados desde el OpenAPI con `openapi-typescript` (`bun run gen:api`).
+- React Hook Form y Zod para formularios y validación en cliente.
 - Tailwind CSS 4 (ver [ADR 0001](docs/adr/0001-estilos-con-tailwind.md)).
 - [Bun](https://bun.sh/) como gestor de paquetes y ejecutor de scripts (`bun.lock`); Node.js LTS como runtime de Vite, Vitest y tsc.
 - Pruebas: Vitest 5 (entorno `jsdom`), React Testing Library, `@testing-library/user-event`, `@testing-library/jest-dom`, `vitest-axe` y MSW para simular la API.
@@ -94,8 +107,11 @@ frontend/
     shared/
       a11y/                 # sistema LiveRegion: provider, useAnnouncer, RouteAnnouncer, cargas
       api/                  # apiFetch, ApiError, tipos generados, aviso de cold start, QueryClient
-      ui/                   # componentes de UI reutilizables
-    modules/                # appointments/ y providers/ (páginas, componentes, api)
+      ui/                   # componentes de UI reutilizables (campos accesibles, botones, paginación)
+      lib/                  # fechas con zona horaria, paginación, helpers de formularios
+    modules/
+      appointments/         # api.ts (hooks), pages/, components/ (SlotPicker, filtros, tabla...), schemas.ts
+      providers/            # api.ts (hooks), pages/, components/ (WeeklyScheduleEditor, tabla), schemas.ts
     test/                   # setup (jest-dom, axe, MSW), handlers MSW y helpers de render
 docs/adr/                   # decisiones de arquitectura
 docker/postgres-init/       # init de PostgreSQL local
@@ -119,9 +135,11 @@ uv run uvicorn app.main:app --reload    # http://localhost:8000/docs
 
 # Frontend (desde frontend/)
 cp .env.example .env
-bun install                             # solo la primera vez
+bun install                             # la primera vez y tras cambios en package.json
 bun run dev                             # http://localhost:5173
 ```
+
+Con el seed cargado, el frontend muestra la agenda de los próximos días; desde ahí se puede agendar, confirmar, reprogramar o cancelar citas y registrar profesionales.
 
 Comprobación rápida:
 
