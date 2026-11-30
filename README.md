@@ -12,11 +12,11 @@ El proyecto se construye por fases (ver [`docs/00-roadmap.md`](docs/00-roadmap.m
 | 1 | Dominio `scheduling` | Completada |
 | 2 | Contexto `providers` | Completada |
 | 3 | Persistencia (PostgreSQL + Alembic) y API REST | Completada |
-| 4 | Frontend base y sistema `LiveRegion` | Pendiente |
+| 4 | Frontend base y sistema `LiveRegion` | Completada |
 | 5 | Flujos de citas y profesionales en el frontend | Pendiente |
 | 6 | Despliegue y pulido | Pendiente |
 
-Hoy el backend expone la API REST completa de [`docs/04-api-contract.md`](docs/04-api-contract.md) sobre PostgreSQL, y el frontend es todavía un shell mínimo con una prueba de accesibilidad.
+Hoy el backend expone la API REST completa de [`docs/04-api-contract.md`](docs/04-api-contract.md) sobre PostgreSQL. El frontend tiene el shell de la app (layout, navegación, 404), el cliente HTTP tipado y el sistema de anuncios accesibles; las pantallas de citas y profesionales llegan en la Fase 5.
 
 ### Qué hace el backend
 
@@ -40,6 +40,16 @@ Hoy el backend expone la API REST completa de [`docs/04-api-contract.md`](docs/0
 
 Todas las respuestas de error siguen el formato `{"error": {"code", "message", "details"}}` del contrato.
 
+### Accesibilidad en el frontend
+
+Todo anuncio para lectores de pantalla pasa por un único sistema `LiveRegion` (`useAnnouncer`), con dos regiones (`polite` y `assertive`) montadas desde el primer render. Cubre tres escenarios:
+
+- **Cambio de página:** actualiza `document.title`, anuncia "Navegaste a ..." y mueve el foco al `<h1>` de la nueva página; no anuncia la carga inicial ni los cambios de query string.
+- **Cargas:** `useLoadingAnnouncement` solo anuncia las que duran más de 400 ms; si el backend gratuito tarda más de 3 s en responder (cold start), se anuncia y se muestra un aviso una vez por sesión.
+- **Notificaciones importantes:** éxito en `polite` y errores que bloquean la tarea en `assertive`. Si una acción anuncia algo justo antes de redirigir, ese mensaje se lee antes del anuncio de navegación.
+
+El layout incluye skip link, landmarks y `aria-current` en la navegación, y las pruebas pasan axe sobre cada página.
+
 ## Stack actual
 
 ### Backend (`backend/`)
@@ -51,8 +61,10 @@ Todas las respuestas de error siguen el formato `{"error": {"code", "message", "
 
 ### Frontend (`frontend/`)
 - React 19, TypeScript 6 (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) y Vite 8.
+- React Router 8, TanStack Query 5 y tipos de la API generados desde el OpenAPI con `openapi-typescript` (`bun run gen:api`).
+- Tailwind CSS 4 (ver [ADR 0001](docs/adr/0001-estilos-con-tailwind.md)).
 - [Bun](https://bun.sh/) como gestor de paquetes y ejecutor de scripts (`bun.lock`); Node.js LTS como runtime de Vite, Vitest y tsc.
-- Pruebas: Vitest 5 (entorno `jsdom`), React Testing Library, `@testing-library/user-event`, `@testing-library/jest-dom` y `vitest-axe`.
+- Pruebas: Vitest 5 (entorno `jsdom`), React Testing Library, `@testing-library/user-event`, `@testing-library/jest-dom`, `vitest-axe` y MSW para simular la API.
 - Calidad: ESLint 9 (flat config) con `typescript-eslint` type-aware, `eslint-plugin-jsx-a11y` (config `strict`), `react-hooks`, `react-refresh`, y Prettier.
 - TypeScript se mantiene en 6.0 porque `typescript-eslint` aún no soporta 6.1+; ESLint en 9 porque `eslint-plugin-jsx-a11y` declara soporte hasta esa versión.
 
@@ -78,8 +90,14 @@ backend/
     integration/            # PostgreSQL real (TEST_DATABASE_URL)
 frontend/
   src/
-    app/                    # App y, más adelante, router y layout
-    test/setup.ts           # matchers de jest-dom y vitest-axe
+    app/                    # App, providers, router y layout (skip link, nav, 404)
+    shared/
+      a11y/                 # sistema LiveRegion: provider, useAnnouncer, RouteAnnouncer, cargas
+      api/                  # apiFetch, ApiError, tipos generados, aviso de cold start, QueryClient
+      ui/                   # componentes de UI reutilizables
+    modules/                # appointments/ y providers/ (páginas, componentes, api)
+    test/                   # setup (jest-dom, axe, MSW), handlers MSW y helpers de render
+docs/adr/                   # decisiones de arquitectura
 docker/postgres-init/       # init de PostgreSQL local
 docs/                       # roadmap, arquitectura, DDD, frontend y contrato de la API
 ```
