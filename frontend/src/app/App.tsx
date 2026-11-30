@@ -1,8 +1,14 @@
+import { useState } from 'react';
+import { RouterProvider } from 'react-router';
+import { AppProviders } from './providers.tsx';
+import { createAppRouter } from './router.tsx';
+
 export function App() {
+  const [router] = useState(createAppRouter);
+
   return (
-    <main id="main-content">
-      <h1>ClinicFlow</h1>
-      <p>Agenda de citas médicas y disponibilidad de profesionales.</p>
-    </main>
+    <AppProviders>
+      <RouterProvider router={router} />
+    </AppProviders>
   );
 }
