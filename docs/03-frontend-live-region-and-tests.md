@@ -4,26 +4,34 @@
 
 ```text
 src/
-├── main.tsx                     # monta <App/> dentro de los providers
+├── main.tsx                     # monta <App/>
+├── index.css                    # Tailwind + capa base (foco visible, reduced motion)
 ├── app/
-│   ├── App.tsx
-│   ├── providers.tsx            # QueryClientProvider + LiveRegionProvider + RouterProvider
-│   ├── router.tsx               # createBrowserRouter; cada ruta declara handle.title
+│   ├── App.tsx                  # AppProviders + RouterProvider
+│   ├── providers.tsx            # QueryClientProvider + LiveRegionProvider
+│   ├── router.tsx               # tabla de rutas; cada ruta declara handle.title
 │   └── layout/
-│       ├── RootLayout.tsx       # skip link, header, nav, <main>, RouteAnnouncer
-│       └── NotFoundPage.tsx
+│       ├── RootLayout.tsx       # skip link, header, nav, <main>, SlowServerNotice, RouteAnnouncer
+│       ├── NotFoundPage.tsx
+│       └── messages.ts
 ├── shared/
 │   ├── a11y/
 │   │   ├── LiveRegionProvider.tsx
-│   │   ├── useAnnouncer.ts
+│   │   ├── useAnnouncer.ts      # contrato: tipos, contexto y hook
 │   │   ├── RouteAnnouncer.tsx
+│   │   ├── routeHandle.ts       # tipo de handle de las rutas
 │   │   ├── useLoadingAnnouncement.ts
-│   │   └── VisuallyHidden.tsx
+│   │   ├── VisuallyHidden.tsx
+│   │   └── messages.ts          # textos y tiempos del sistema de anuncios
 │   ├── api/
-│   │   ├── client.ts            # fetch tipado, timeout, parseo del formato de error
-│   │   ├── errors.ts            # ApiError (status, code, message, details)
+│   │   ├── client.ts            # apiFetch: fetch tipado, timeout, parseo del formato de error
+│   │   ├── errors.ts            # ApiError (status, code, message, details); status 0 = red o timeout
+│   │   ├── requestMonitor.ts    # avisa de peticiones lentas (> 3 s) y de su fin
+│   │   ├── queryClient.ts       # createQueryClient: staleTime 30 s, retry solo en error de red
 │   │   ├── schema.d.ts          # generado con openapi-typescript (no editar a mano)
-│   │   └── useSlowServerNotice.ts
+│   │   ├── useSlowServerNotice.ts
+│   │   ├── SlowServerNotice.tsx
+│   │   └── messages.ts
 │   ├── ui/                      # Button, TextField, Select, DateField, StatusBadge, Alert, Spinner, Pagination
 │   └── lib/                     # formateo de fechas (Intl), zona horaria
 ├── modules/
@@ -43,7 +51,7 @@ src/
     ├── setup.ts                 # jest-dom, vitest-axe, MSW server lifecycle
     ├── msw/handlers.ts
     ├── msw/server.ts
-    └── render.tsx               # renderWithProviders(ui, { route })
+    └── render.tsx               # renderWithProviders(ui, { route, path }), renderApp(route), liveRegions()
 ```
 
 Regla: los módulos no se importan entre sí salvo por su `api.ts` público. Todo lo compartido va a `shared/`.
@@ -83,6 +91,7 @@ type Politeness = 'polite' | 'assertive';
 interface AnnounceOptions {
   politeness?: Politeness;   // por defecto 'polite'
   clearAfterMs?: number;     // por defecto 7000; 0 = no limpiar
+  mode?: 'replace' | 'append'; // por defecto 'replace'
 }
 
 interface Announcer {
@@ -95,7 +104,7 @@ function useAnnouncer(): Announcer;
 
 Comportamiento obligatorio:
 1. **Mensajes repetidos:** antes de escribir, vaciar el nodo y escribir el mensaje en el siguiente ciclo (`setTimeout` de ~50 ms). Así NVDA, JAWS y VoiceOver anuncian dos veces seguidas el mismo texto (ej. dos errores iguales).
-2. **Último mensaje gana:** si llegan varios anuncios en la misma región antes de escribirse, se conserva el último (evita ráfagas ilegibles).
+2. **Último mensaje gana:** si llegan varios anuncios en la misma región antes de escribirse, se conserva el último (evita ráfagas ilegibles). Excepción: con `mode: 'append'` el mensaje pendiente se conserva y el nuevo se añade después. `RouteAnnouncer` lo usa para que el anuncio de una acción hecho justo antes de redirigir ("Cita creada...") no se pierda frente a "Navegaste a ...".
 3. **Limpieza automática** tras `clearAfterMs` para no dejar texto residual que se lea al navegar con el cursor virtual.
 4. **`assertive` con moderación:** solo errores que bloquean la tarea (fallo al guardar, conflicto de agenda, servidor caído). Todo lo demás es `polite`.
 5. Los timers se limpian al desmontar el provider.
@@ -170,7 +179,7 @@ En errores `409` del flujo de creación, además de anunciar, se refrescan los h
 - Contraste mínimo WCAG 2.2 AA. El estado de una cita no se comunica solo por color (`StatusBadge` incluye texto).
 - Respetar `prefers-reduced-motion`.
 - Tablas con `<caption>` y `<th scope>`; acciones por fila con nombres accesibles únicos ("Ver cita de Ana Pérez, 2 de diciembre 10:00").
-- Estilos: CSS Modules o Tailwind; elegir uno y documentarlo en un ADR. Sin librerías de componentes que oculten la semántica.
+- Estilos: Tailwind CSS v4 con `@tailwindcss/vite` (ver [`docs/adr/0001-estilos-con-tailwind.md`](adr/0001-estilos-con-tailwind.md)). Sin librerías de componentes que oculten la semántica; las clases repetidas se encapsulan en componentes de `shared/ui/`, no con `@apply`.
 
 ## Cliente HTTP y estado de servidor
 - `client.ts`: `apiFetch<T>(path, init)` sobre `fetch` con `VITE_API_URL`, `Content-Type: application/json`, timeout con `AbortController` (60 s, por el cold start), y conversión de respuestas no OK a `ApiError` usando el formato de `docs/04-api-contract.md`.
@@ -214,6 +223,8 @@ Vitest (entorno `jsdom`), React Testing Library, `@testing-library/user-event`, 
 - Consultas por rol y nombre accesible (`getByRole('button', { name: 'Agendar cita' })`); `data-testid` solo para las regiones en vivo.
 - Interacciones con `userEvent.setup()`.
 - Sin snapshots de árbol completo.
+- Fake timers con `user-event`: `vi.useFakeTimers()` a secas hace que `user.click` se cuelgue. Usar `vi.useFakeTimers({ shouldAdvanceTime: true })` con `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })` y avanzar con `await act(() => vi.advanceTimersByTimeAsync(ms))`.
+- El aviso de cold start se muestra una vez por sesión (bandera de módulo); `test/setup.ts` lo reinicia tras cada prueba.
 - Los mensajes esperados de anuncios se importan de un archivo de constantes (`modules/*/messages.ts`) para no duplicar textos.
 
 ### Verificación antes de dar una tarea por terminada

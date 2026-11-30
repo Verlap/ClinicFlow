@@ -79,7 +79,7 @@ bun run test:run       # Vitest una sola vez (CI)
 bun run typecheck      # tsc -b (todos los tsconfig tienen noEmit)
 bun run lint
 bun run build
-bun run gen:api        # regenera tipos desde el OpenAPI del backend
+bun run gen:api        # regenera src/shared/api/schema.d.ts (requiere el backend corriendo en :8000)
 ```
 
 ### Entorno local completo (desde la raíz)
