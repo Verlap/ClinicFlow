@@ -25,7 +25,8 @@ describe('App', () => {
     // Longer than the live region's write delay, so a pending announcement would be visible.
     await new Promise((resolve) => setTimeout(resolve, 100));
 
-    expect(liveRegions().polite).toBeEmptyDOMElement();
+    // Only the navigation matters here: the agenda may announce a slow first load on its own.
+    expect(liveRegions().polite).not.toHaveTextContent(navigatedTo(appointmentTitles.list));
     expect(heading).not.toHaveFocus();
     expect(document.title).toBe(`${appointmentTitles.list} | ClinicFlow`);
   });

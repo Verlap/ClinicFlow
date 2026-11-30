@@ -1,5 +1,8 @@
 import { createBrowserRouter, redirect, type RouteObject } from 'react-router';
+import { AppointmentDetailPage } from '../modules/appointments/pages/AppointmentDetailPage.tsx';
 import { AppointmentsListPage } from '../modules/appointments/pages/AppointmentsListPage.tsx';
+import { NewAppointmentPage } from '../modules/appointments/pages/NewAppointmentPage.tsx';
+import { NewProviderPage } from '../modules/providers/pages/NewProviderPage.tsx';
 import { ProvidersListPage } from '../modules/providers/pages/ProvidersListPage.tsx';
 import type { RouteHandle } from '../shared/a11y/routeHandle.ts';
 import { RootLayout } from './layout/RootLayout.tsx';
@@ -14,9 +17,7 @@ function handle(title: string): RouteHandle {
 
 /**
  * Route table of the app (docs/03, "Rutas"). Every route declares `handle.title`, which
- * `RouteAnnouncer` uses for `document.title` and the navigation announcement. The creation,
- * detail and provider registration routes are added with their pages in Phase 5; until then
- * they fall through to the 404 page.
+ * `RouteAnnouncer` uses for `document.title` and the navigation announcement.
  */
 export const routes: RouteObject[] = [
   {
@@ -32,9 +33,24 @@ export const routes: RouteObject[] = [
         handle: handle(appointmentTitles.list),
       },
       {
+        path: 'appointments/new',
+        element: <NewAppointmentPage />,
+        handle: handle(appointmentTitles.create),
+      },
+      {
+        path: 'appointments/:appointmentId',
+        element: <AppointmentDetailPage />,
+        handle: handle(appointmentTitles.detail),
+      },
+      {
         path: 'providers',
         element: <ProvidersListPage />,
         handle: handle(providerTitles.list),
+      },
+      {
+        path: 'providers/new',
+        element: <NewProviderPage />,
+        handle: handle(providerTitles.create),
       },
       { path: '*', element: <NotFoundPage />, handle: handle(notFoundMessages.title) },
     ],
