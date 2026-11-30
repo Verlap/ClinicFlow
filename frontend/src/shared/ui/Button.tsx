@@ -31,7 +31,7 @@ export function Button({
     <button
       type={type}
       disabled={disabled === true || isPending}
-      className={`inline-flex items-center justify-center rounded-md border px-4 py-2 font-medium disabled:cursor-not-allowed disabled:opacity-70 ${variantClasses[variant]}`}
+      className={`inline-flex items-center justify-center rounded-md border px-4 py-2 font-medium disabled:cursor-not-allowed disabled:opacity-70 aria-disabled:cursor-not-allowed aria-disabled:opacity-70 ${variantClasses[variant]}`}
       {...props}
     >
       {isPending && pendingLabel !== undefined ? pendingLabel : children}

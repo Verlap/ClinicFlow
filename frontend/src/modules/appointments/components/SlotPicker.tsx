@@ -44,7 +44,12 @@ export function SlotPicker({
   );
   const errorId = `${name}-error`;
 
-  useLoadingAnnouncement(availability.isFetching, {
+  // Only searches the user started are announced: a new provider or date (`isLoading`, first
+  // load of that query) or "Reintentar" after an error. Background refetches (after booking,
+  // rescheduling or a 409 invalidates availability) stay silent, so they never replace the
+  // announcement of the action that caused them.
+  const isUserSearch = availability.isLoading || (availability.isFetching && availability.isError);
+  useLoadingAnnouncement(isUserSearch, {
     loadingMessage: slotPickerMessages.loading,
     doneMessage: () =>
       availability.isError ? slotPickerMessages.error : slotPickerMessages.found(slots.length),

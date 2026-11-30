@@ -11,17 +11,23 @@ interface PaginationProps {
   label: string;
 }
 
-/** Previous / next pagination with the current position as text. */
+/**
+ * Previous / next pagination with the current position as text. The edge buttons use
+ * `aria-disabled` instead of `disabled`: reaching the last page with "Página siguiente" would
+ * otherwise disable the focused button and drop keyboard focus to the document.
+ */
 export function Pagination({ page, pageSize, total, onPageChange, label }: PaginationProps) {
   const pages = pageCount(total, pageSize);
+  const isFirst = page <= 1;
+  const isLast = page >= pages;
 
   return (
     <nav aria-label={label} className="flex flex-wrap items-center gap-3">
       <Button
         variant="secondary"
-        disabled={page <= 1}
+        aria-disabled={isFirst}
         onClick={() => {
-          onPageChange(page - 1);
+          if (!isFirst) onPageChange(page - 1);
         }}
       >
         Página anterior
@@ -31,9 +37,9 @@ export function Pagination({ page, pageSize, total, onPageChange, label }: Pagin
       </p>
       <Button
         variant="secondary"
-        disabled={page >= pages}
+        aria-disabled={isLast}
         onClick={() => {
-          onPageChange(page + 1);
+          if (!isLast) onPageChange(page + 1);
         }}
       >
         Página siguiente
