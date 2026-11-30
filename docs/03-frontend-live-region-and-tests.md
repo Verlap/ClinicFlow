@@ -32,19 +32,21 @@ src/
 │   │   ├── useSlowServerNotice.ts
 │   │   ├── SlowServerNotice.tsx
 │   │   └── messages.ts
-│   ├── ui/                      # Button, TextField, Select, DateField, StatusBadge, Alert, Spinner, Pagination
-│   └── lib/                     # formateo de fechas (Intl), zona horaria
+│   ├── ui/                      # Button, TextField (también date/time), SelectField, TextAreaField, StatusBadge, Alert, Spinner, Pagination, PageTitle
+│   └── lib/                     # dates.ts (Intl, zona del profesional), pagination.ts, forms.ts (errores de RHF y 422)
 ├── modules/
 │   ├── appointments/
 │   │   ├── api.ts               # funciones y hooks de TanStack Query
 │   │   ├── pages/               # AppointmentsListPage, NewAppointmentPage, AppointmentDetailPage
-│   │   ├── components/          # AppointmentFilters, AppointmentTable, SlotPicker, StatusActions, RescheduleForm
+│   │   ├── components/          # AppointmentFilters, AppointmentTable, SlotPicker, StatusActions, RescheduleForm, NewAppointmentForm
+│   │   ├── messages.ts          # títulos, estados y SlotPicker; agendaMessages.ts y newAppointmentMessages.ts por flujo
 │   │   ├── schemas.ts           # Zod
 │   │   └── __tests__/
 │   └── providers/
 │       ├── api.ts
 │       ├── pages/               # ProvidersListPage, NewProviderPage
-│       ├── components/          # WeeklyScheduleEditor
+│       ├── components/          # ProviderTable, WeeklyScheduleEditor
+│       ├── messages.ts
 │       ├── schemas.ts
 │       └── __tests__/
 └── test/
@@ -104,11 +106,12 @@ function useAnnouncer(): Announcer;
 
 Comportamiento obligatorio:
 1. **Mensajes repetidos:** antes de escribir, vaciar el nodo y escribir el mensaje en el siguiente ciclo (`setTimeout` de ~50 ms). Así NVDA, JAWS y VoiceOver anuncian dos veces seguidas el mismo texto (ej. dos errores iguales).
-2. **Último mensaje gana:** si llegan varios anuncios en la misma región antes de escribirse, se conserva el último (evita ráfagas ilegibles). Excepción: con `mode: 'append'` el mensaje pendiente se conserva y el nuevo se añade después. `RouteAnnouncer` lo usa para que el anuncio de una acción hecho justo antes de redirigir ("Cita creada...") no se pierda frente a "Navegaste a ...".
+2. **Último mensaje gana:** si llegan varios anuncios en la misma región antes de escribirse, se conserva el último (evita ráfagas ilegibles). Excepción: con `mode: 'append'` el mensaje pendiente se conserva y el nuevo se añade después. `RouteAnnouncer` lo usa para que el anuncio de una acción hecho justo antes de redirigir ("Cita creada...") no se pierda frente a "Navegaste a ...". Si la nueva página tarda más que el retardo de escritura (50 ms), el primer mensaje ya está escrito y el de navegación se escribe después: no quedan unidos en la región, pero se leen en el mismo orden. Las pruebas verifican el orden registrando cada texto escrito en la región, no una sola instantánea.
 3. **Limpieza automática** tras `clearAfterMs` para no dejar texto residual que se lea al navegar con el cursor virtual.
 4. **`assertive` con moderación:** solo errores que bloquean la tarea (fallo al guardar, conflicto de agenda, servidor caído). Todo lo demás es `polite`.
 5. Los timers se limpian al desmontar el provider.
 6. Fuera de un `LiveRegionProvider`, `useAnnouncer` lanza un error descriptivo.
+7. **Recargas en segundo plano sin anuncio:** solo se anuncian las cargas que inicia el usuario (filtros, paginación, nueva fecha o profesional, "Reintentar"). Las recargas que dispara una invalidación tras una acción (agendar, reprogramar, `409`) no anuncian nada, para no reemplazar el anuncio de esa acción.
 
 ### Escenario 1 — Cambio de página o redirección
 
