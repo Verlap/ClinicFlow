@@ -1,10 +1,13 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { ApiError, createNetworkError } from '../api/errors.ts';
 import { describeApiError, errorMessages } from '../api/errorMessages.ts';
 import { countFieldErrors } from '../lib/forms.ts';
 import { pageCount, pageToOffset, parsePage } from '../lib/pagination.ts';
 import { Button } from '../ui/Button.tsx';
+import { Pagination } from '../ui/Pagination.tsx';
 import { TextField } from '../ui/TextField.tsx';
 
 describe('describeApiError', () => {
@@ -63,6 +66,32 @@ describe('shared UI', () => {
     const input = screen.getByRole('textbox', { name: 'Correo' });
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription('Correo inválido Lo usamos para avisos');
+  });
+
+  it('keeps focus on "Página siguiente" when it reaches the last page', async () => {
+    const user = userEvent.setup();
+    function Harness() {
+      const [page, setPage] = useState(1);
+      return (
+        <Pagination
+          label="Paginación"
+          page={page}
+          pageSize={20}
+          total={40}
+          onPageChange={setPage}
+        />
+      );
+    }
+    render(<Harness />);
+
+    const next = screen.getByRole('button', { name: 'Página siguiente' });
+    await user.click(next);
+
+    expect(screen.getByText('Página 2 de 2')).toBeInTheDocument();
+    expect(next).toHaveFocus();
+    expect(next).toHaveAttribute('aria-disabled', 'true');
+    await user.click(next);
+    expect(screen.getByText('Página 2 de 2')).toBeInTheDocument();
   });
 
   it('shows the pending label and disables the button while pending', () => {
