@@ -11,6 +11,7 @@ import { WEEKDAY_NAMES } from '../../../shared/lib/dates.ts';
 import { Button } from '../../../shared/ui/Button.tsx';
 import { SelectField } from '../../../shared/ui/SelectField.tsx';
 import { TextField } from '../../../shared/ui/TextField.tsx';
+import { PlusIcon, TrashIcon } from '../../../shared/ui/icons.tsx';
 import { scheduleMessages as messages, weekdayName } from '../messages.ts';
 import {
   emptyBlock,
@@ -77,7 +78,7 @@ export function WeeklyScheduleEditor({
       </h2>
       <p className="text-sm text-slate-700">{messages.hint}</p>
       {listError !== undefined && (
-        <p id={errorFocusId} tabIndex={-1} className="text-sm font-medium text-red-800">
+        <p id={errorFocusId} tabIndex={-1} className="text-sm font-medium text-rose-700">
           {listError}
         </p>
       )}
@@ -175,6 +176,7 @@ function DayFieldset({
                   onRemove(index);
                 }}
               >
+                <TrashIcon />
                 {messages.removeBlock}{' '}
                 <VisuallyHidden>{messages.blockOfDay(number, weekday)}</VisuallyHidden>
               </Button>
@@ -184,6 +186,7 @@ function DayFieldset({
       )}
 
       <Button variant="secondary" ref={addButtonRef} onClick={onAdd}>
+        <PlusIcon />
         {messages.addBlock} <VisuallyHidden>{messages.toDay(weekday)}</VisuallyHidden>
       </Button>
     </fieldset>

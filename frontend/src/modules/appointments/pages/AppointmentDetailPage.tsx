@@ -21,7 +21,7 @@ import { RescheduleForm } from '../components/RescheduleForm.tsx';
 import { StatusActions } from '../components/StatusActions.tsx';
 import { appointmentErrors, appointmentTitles, statusLabels, statusTones } from '../messages.ts';
 
-const linkClassName = 'font-medium text-blue-800 underline underline-offset-4 hover:text-blue-950';
+const linkClassName = 'font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900';
 
 /**
  * Detail of an appointment: data, status changes and rescheduling.

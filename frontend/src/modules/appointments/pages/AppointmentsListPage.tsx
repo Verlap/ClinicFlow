@@ -22,6 +22,7 @@ import { useAppointments, type AppointmentListParams } from '../api.ts';
 import { AppointmentFilters, type AgendaFilterValues } from '../components/AppointmentFilters.tsx';
 import { AppointmentTable } from '../components/AppointmentTable.tsx';
 import { appointmentTitles } from '../messages.ts';
+import { PlusIcon, RetryIcon } from '../../../shared/ui/icons.tsx';
 
 /**
  * Agenda: filters, table and pagination. Filters and page live in the query string
@@ -86,8 +87,9 @@ export function AppointmentsListPage() {
         <PageTitle>{appointmentTitles.list}</PageTitle>
         <Link
           to="/appointments/new"
-          className="rounded-md border border-blue-800 bg-blue-800 px-4 py-2 font-medium text-white hover:bg-blue-900"
+          className="inline-flex items-center gap-2 rounded-md border border-teal-700 bg-teal-700 px-4 py-2 font-medium text-white shadow-sm hover:bg-teal-800"
         >
+          <PlusIcon />
           {agendaMessages.newAppointment}
         </Link>
       </div>
@@ -128,6 +130,7 @@ export function AppointmentsListPage() {
                   void appointments.refetch();
                 }}
               >
+                <RetryIcon />
                 {agendaMessages.retry}
               </Button>
             </div>

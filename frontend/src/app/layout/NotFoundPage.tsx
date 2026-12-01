@@ -8,7 +8,10 @@ export function NotFoundPage() {
       <PageTitle>{notFoundMessages.title}</PageTitle>
       <p>{notFoundMessages.body}</p>
       <p>
-        <Link to="/appointments" className="font-medium text-blue-800 underline underline-offset-2">
+        <Link
+          to="/appointments"
+          className="font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900"
+        >
           {notFoundMessages.backToAgenda}
         </Link>
       </p>
