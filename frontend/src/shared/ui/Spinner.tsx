@@ -8,7 +8,7 @@ export function Spinner({ label }: { label: string }) {
     <p className="flex items-center gap-2 text-slate-700">
       <span
         aria-hidden="true"
-        className="inline-block size-4 animate-spin rounded-full border-2 border-slate-400 border-t-blue-800"
+        className="inline-block size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-teal-600"
       />
       {label}
     </p>

@@ -10,9 +10,9 @@ interface AlertProps {
 }
 
 const toneClasses: Record<AlertTone, string> = {
-  info: 'border-blue-700 bg-blue-50 text-blue-950',
-  success: 'border-green-700 bg-green-50 text-green-950',
-  error: 'border-red-700 bg-red-50 text-red-950',
+  info: 'border-indigo-600 bg-indigo-50 text-indigo-950',
+  success: 'border-emerald-600 bg-emerald-50 text-emerald-950',
+  error: 'border-rose-600 bg-rose-50 text-rose-950',
 };
 
 /**

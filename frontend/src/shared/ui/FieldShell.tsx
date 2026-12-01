@@ -24,7 +24,7 @@ export function FieldShell({ id, label, hintId, hint, errorId, error, children }
       )}
       {children}
       {error !== undefined && (
-        <p id={errorId} className="text-sm font-medium text-red-800">
+        <p id={errorId} className="text-sm font-medium text-rose-700">
           {error}
         </p>
       )}

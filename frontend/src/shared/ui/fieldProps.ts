@@ -21,4 +21,4 @@ export function fieldAria(id: string, { hint, error }: FieldMessages) {
 }
 
 export const controlClassName =
-  'block w-full rounded-md border border-slate-500 bg-white px-3 py-2 text-slate-900 aria-invalid:border-red-700 aria-invalid:border-2 disabled:bg-slate-100 disabled:text-slate-600';
+  'block w-full rounded-md border border-slate-500 bg-white px-3 py-2 text-slate-900 aria-invalid:border-rose-600 aria-invalid:border-2 disabled:bg-zinc-100 disabled:text-slate-600';
