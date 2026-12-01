@@ -14,6 +14,7 @@ import { Button } from '../../../shared/ui/Button.tsx';
 import { PageTitle } from '../../../shared/ui/PageTitle.tsx';
 import { SelectField } from '../../../shared/ui/SelectField.tsx';
 import { TextField } from '../../../shared/ui/TextField.tsx';
+import { ArrowLeftIcon } from '../../../shared/ui/icons.tsx';
 import { useRegisterProvider } from '../api.ts';
 import { WeeklyScheduleEditor } from '../components/WeeklyScheduleEditor.tsx';
 import { providerFormMessages as messages, providerTitles } from '../messages.ts';
@@ -159,8 +160,9 @@ export function NewProviderPage() {
           </Button>
           <Link
             to="/providers"
-            className="font-medium text-blue-800 underline underline-offset-4 hover:text-blue-950"
+            className="inline-flex items-center gap-1.5 font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900"
           >
+            <ArrowLeftIcon />
             {messages.cancel}
           </Link>
         </div>

@@ -14,8 +14,9 @@ interface AppointmentTableProps {
   providersById: ReadonlyMap<string, Provider>;
 }
 
-const headerClassName = 'border-b-2 border-slate-400 px-3 py-2 text-left font-semibold';
-const cellClassName = 'border-b border-slate-200 px-3 py-2 align-top';
+const headerClassName =
+  'border-b border-zinc-200 bg-zinc-50 px-4 py-2.5 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase';
+const cellClassName = 'border-b border-zinc-100 px-4 py-3 align-top';
 
 /**
  * Appointments of the current page. Dates are shown in the provider's time zone (the clinic's
@@ -23,9 +24,9 @@ const cellClassName = 'border-b border-slate-200 px-3 py-2 align-top';
  */
 export function AppointmentTable({ appointments, total, providersById }: AppointmentTableProps) {
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white shadow-sm">
       <table className="w-full border-collapse text-slate-900">
-        <caption className="mb-2 text-left text-lg font-semibold">
+        <caption className="px-4 pt-3 pb-2 text-left text-base font-semibold text-slate-900">
           {tableMessages.caption(total)}
         </caption>
         <thead>
@@ -55,10 +56,19 @@ export function AppointmentTable({ appointments, total, providersById }: Appoint
               provider?.timezone ?? CLINIC_TIMEZONE,
             );
             return (
-              <tr key={appointment.id}>
-                <td className={cellClassName}>{dateTime}</td>
-                <td className={cellClassName}>{appointment.patient_name}</td>
-                <td className={cellClassName}>
+              <tr
+                key={appointment.id}
+                className="transition-colors hover:bg-zinc-50/70 [&:last-child>td]:border-b-0"
+              >
+                <td
+                  className={`${cellClassName} text-sm whitespace-nowrap text-slate-600 tabular-nums`}
+                >
+                  {dateTime}
+                </td>
+                <td className={`${cellClassName} font-semibold text-slate-900`}>
+                  {appointment.patient_name}
+                </td>
+                <td className={`${cellClassName} text-slate-700`}>
                   {provider?.full_name ?? agendaMessages.unknownProvider}
                 </td>
                 <td className={cellClassName}>
@@ -70,7 +80,7 @@ export function AppointmentTable({ appointments, total, providersById }: Appoint
                   <Link
                     to={`/appointments/${appointment.id}`}
                     aria-label={tableMessages.viewLinkLabel(appointment.patient_name, dateTime)}
-                    className="font-medium text-blue-800 underline underline-offset-4 hover:text-blue-950"
+                    className="font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900"
                   >
                     {tableMessages.viewLink}
                   </Link>

@@ -104,7 +104,7 @@ export function SlotPicker({
                     />
                     <label
                       htmlFor={id}
-                      className="block cursor-pointer rounded-md border border-slate-500 px-3 py-2 peer-checked:border-blue-800 peer-checked:bg-blue-800 peer-checked:text-white peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-700"
+                      className="block cursor-pointer rounded-md border border-slate-400 bg-white px-3 py-2 peer-checked:border-teal-700 peer-checked:bg-teal-700 peer-checked:text-white peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal-700"
                     >
                       {formatTime(slot.starts_at, timeZone)}
                     </label>
@@ -114,7 +114,7 @@ export function SlotPicker({
             </div>
           )}
           {error !== undefined && (
-            <p id={errorId} className="text-sm font-medium text-red-800">
+            <p id={errorId} className="text-sm font-medium text-rose-700">
               {error}
             </p>
           )}
