@@ -22,7 +22,6 @@ clinicflow/
 ├── backend/
 │   ├── pyproject.toml
 │   ├── uv.lock
-│   ├── Dockerfile
 │   ├── .env.example
 │   ├── alembic.ini
 │   ├── alembic/
@@ -145,8 +144,8 @@ VITE_API_URL=http://localhost:8000/api/v1
 ## Despliegue gratuito
 
 ### Backend → Railway (plan Free)
-- Servicio creado desde el repositorio de GitHub, con Root Directory `/backend`. Railway usa el `Dockerfile` de ese directorio cuando existe, en lugar de su builder automático (Railpack).
-- `backend/Dockerfile`: imagen `python:3.12-slim`, instala `uv`, `uv sync --frozen --no-dev`, y arranca con:
+- Servicio creado desde el repositorio de GitHub, con Root Directory `/backend`. Sin `Dockerfile` ni `requirements.txt`: construye el builder automático de Railway (Railpack), que detecta `pyproject.toml` y `uv.lock`, instala las dependencias con `uv` y toma la versión de Python de `backend/.python-version` (3.12). `uv.lock` es la única fuente de verdad de las dependencias.
+- Railpack no deduce el comando de arranque, porque el entry point es `app/main.py` y no un `main.py` o `app.py` en la raíz. Se configura en Settings → Deploy → Custom Start Command:
   ```bash
   alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
   ```
