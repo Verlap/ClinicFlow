@@ -134,7 +134,7 @@ VITE_API_URL=http://localhost:8000/api/v1
 
 ### Supabase (producción de la demo)
 - Crear un proyecto en el plan Free. Copiar la cadena de conexión desde *Connect*.
-- **Usar el Session pooler** (Supavisor, puerto `5432` en el host `*.pooler.supabase.com`). La conexión directa de Supabase es solo IPv6 y Render Free no siempre la alcanza; el pooler funciona por IPv4.
+- **Usar el Session pooler** (Supavisor, puerto `5432` en el host `*.pooler.supabase.com`). La conexión directa de Supabase es solo IPv6 y la documentación de Railway no garantiza salida por IPv6; el pooler funciona por IPv4.
 - Si se usa el Transaction pooler (puerto `6543`), poner `DB_DISABLE_PREPARED_STATEMENTS=true`: el engine debe pasar `connect_args={"prepare_threshold": None}` a psycopg, porque ese modo no soporta prepared statements.
 - Cambiar el esquema del driver: `postgresql://...` → `postgresql+psycopg://...`.
 - Configuración del engine: `pool_pre_ping=True`, `pool_size=5`, `max_overflow=5` (instancias pequeñas).
@@ -144,19 +144,31 @@ VITE_API_URL=http://localhost:8000/api/v1
 
 ## Despliegue gratuito
 
-### Backend → Render (Free Web Service)
-- Tipo: Web Service desde el repositorio, runtime **Docker**, Root Directory `backend`.
+### Backend → Railway (plan Free)
+- Servicio creado desde el repositorio de GitHub, con Root Directory `/backend`. Railway usa el `Dockerfile` de ese directorio cuando existe, en lugar de su builder automático (Railpack).
 - `backend/Dockerfile`: imagen `python:3.12-slim`, instala `uv`, `uv sync --frozen --no-dev`, y arranca con:
   ```bash
   alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
   ```
-- Health check path: `/api/v1/health`.
+  Railway inyecta `PORT`.
+- Healthcheck path: `/api/v1/health` (Settings → Deploy). Railway solo lo usa al desplegar: no pone en servicio la versión nueva hasta que responde 2xx. No lo vigila después.
+- Dominio público: generar uno `*.up.railway.app` en Settings → Networking. El plan Free no admite dominio propio.
 - Variables: `APP_ENV=production`, `DATABASE_URL`, `CORS_ORIGINS=["https://<frontend>.vercel.app","http://localhost:5173"]`, `DEFAULT_TIMEZONE`.
-- La instancia gratuita se duerme tras ~15 min sin tráfico; la primera petición tarda (cold start). El frontend lo maneja (ver `docs/03`) y el README lo explica.
+- La configuración se hace en el panel y no se versiona `railway.json` / `railway.toml`: Railway marcó config-as-code como heredado (soportado hasta 2027-01-01).
+- Límites del plan Free:
+  - 1 USD de uso al mes, sin tarjeta; no se acumula. Si se agota, el servicio se detiene hasta el siguiente ciclo.
+  - 0,5 GB de RAM y 1 vCPU por servicio.
+  - La RAM cuesta 10 USD por GB-mes, así que un proceso de unos 100 MB encendido todo el mes ya gasta ese dólar. La demo depende de que el servicio duerma.
+- Suspensión (Serverless):
+  - El servicio duerme de 5 a 10 minutos después de su último tráfico **de salida** y despierta con la siguiente petición.
+  - Esa primera petición tarda (cold start) y puede devolver `502`. El frontend avisa de la espera (ver `docs/03`) y el README lo explica.
+  - Como cuenta el tráfico de salida, conexiones abiertas a la base o tareas periódicas pueden mantenerlo despierto.
+  - En la Fase 6 hay que comprobar en las métricas que de verdad duerme. Si el pool de SQLAlchemy lo impide, hay que ajustarlo, por ejemplo con `NullPool` en producción.
+- Si el crédito no alcanza, la alternativa es el plan Hobby (5 USD al mes con 5 USD de uso incluidos). Ese plan ya no es gratuito.
 
 ### Frontend → Vercel (Hobby) o Cloudflare Pages (Free)
 - Root Directory `frontend`, install `bun install`, build `bun run build`, output `dist` (Vercel y Cloudflare Pages detectan Bun por `bun.lock`).
-- Variable `VITE_API_URL=https://<backend>.onrender.com/api/v1`.
+- Variable `VITE_API_URL=https://<backend>.up.railway.app/api/v1`.
 - `frontend/vercel.json` para que las rutas SPA no den 404 al recargar:
   ```json
   {
@@ -183,4 +195,4 @@ Se ejecuta en cada push y pull request. Dos jobs en paralelo:
 - `bun run lint`, `bun run typecheck`, `bun run test:run`, `bun run build`.
 
 ## README final (Fase 6)
-Debe incluir: descripción, enlaces de demo (frontend y `/docs`), capturas, diagrama de arquitectura (Mermaid), stack, decisiones técnicas con enlace a los ADR, sección de accesibilidad (cómo funciona el `LiveRegion`), cómo correrlo localmente, cómo correr las pruebas, y el aviso de cold start y pausa de Supabase en el plan gratuito.
+Debe incluir: descripción, enlaces de demo (frontend y `/docs`), capturas, diagrama de arquitectura (Mermaid), stack, decisiones técnicas con enlace a los ADR, sección de accesibilidad (cómo funciona el `LiveRegion`), cómo correrlo localmente, cómo correr las pruebas, y el aviso de cold start (Railway), del crédito mensual de Railway y de la pausa de Supabase en el plan gratuito.
