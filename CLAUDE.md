@@ -7,7 +7,7 @@ Aplicación de agenda de citas médicas y disponibilidad de profesionales, const
 - **Base de datos:** PostgreSQL gestionado en Supabase (en local y CI se usa un PostgreSQL en Docker).
 - **Frontend:** React + TypeScript + Vite, con accesibilidad de primer nivel: un sistema centralizado de regiones en vivo (`aria-live`) que anuncia cambios de página, cargas y notificaciones importantes.
 - **Calidad:** pruebas en backend (pytest) y frontend (Vitest + React Testing Library + axe), tipado estricto, linters y CI en GitHub Actions.
-- **Despliegue 100 % gratuito:** Supabase Free + Render Free (backend) + Vercel Hobby o Cloudflare Pages (frontend).
+- **Despliegue 100 % gratuito:** Supabase Free + Railway Free (backend) + Vercel Hobby o Cloudflare Pages (frontend).
 
 ## Documentación de referencia
 Lee el documento de la fase en la que trabajas **antes** de escribir código. Si una instrucción de una tarea contradice estos documentos, señálalo antes de continuar.
