@@ -12,6 +12,7 @@ import { Spinner } from '../../../shared/ui/Spinner.tsx';
 import { useProviders } from '../api.ts';
 import { ProviderTable } from '../components/ProviderTable.tsx';
 import { providerListMessages as messages, providerTitles } from '../messages.ts';
+import { PlusIcon, RetryIcon } from '../../../shared/ui/icons.tsx';
 
 /** Query-string keys of the list: `?inactive=1&page=2`. */
 const INACTIVE_PARAM = 'inactive';
@@ -80,18 +81,19 @@ export function ProvidersListPage() {
         <PageTitle>{providerTitles.list}</PageTitle>
         <Link
           to="/providers/new"
-          className="rounded-md border border-blue-800 bg-blue-800 px-4 py-2 font-medium text-white hover:bg-blue-900"
+          className="inline-flex items-center gap-2 rounded-md border border-teal-700 bg-teal-700 px-4 py-2 font-medium text-white shadow-sm hover:bg-teal-800"
         >
+          <PlusIcon />
           {messages.newProvider}
         </Link>
       </div>
-      <p className="text-slate-800">{messages.intro}</p>
+      <p className="text-slate-600">{messages.intro}</p>
 
       <div className="flex items-center gap-2">
         <input
           id={checkboxId}
           type="checkbox"
-          className="size-4 accent-blue-800"
+          className="size-4 accent-teal-700"
           checked={includeInactive}
           onChange={(event) => {
             changeView({ includeInactive: event.target.checked, page: 1 });
@@ -108,6 +110,7 @@ export function ProvidersListPage() {
             <p>{describeApiError(error)}</p>
             <div className="mt-3">
               <Button variant="secondary" onClick={retry}>
+                <RetryIcon />
                 {messages.retry}
               </Button>
             </div>

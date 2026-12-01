@@ -38,16 +38,6 @@ export const providerListMessages = {
   pagination: 'Paginación de profesionales',
 } as const;
 
-/** "lunes 08:00–12:00 (30 min)": one working block in the schedule column. */
-export function scheduleSummary(block: {
-  weekday: number;
-  start_time: string;
-  end_time: string;
-  slot_minutes: number;
-}): string {
-  return `${weekdayName(block.weekday)} ${block.start_time}–${block.end_time} (${String(block.slot_minutes)} min)`;
-}
-
 /** Texts of the registration form (`/providers/new`). */
 export const providerFormMessages = {
   fullName: 'Nombre completo',

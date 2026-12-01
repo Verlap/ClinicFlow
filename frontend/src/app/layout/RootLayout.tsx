@@ -12,7 +12,9 @@ const navItems = [
 
 function navLinkClassName({ isActive }: { isActive: boolean }): string {
   const base = 'rounded-md px-3 py-2 font-medium underline-offset-4 hover:underline';
-  return isActive ? `${base} bg-blue-800 text-white` : `${base} text-slate-800`;
+  return isActive
+    ? `${base} bg-teal-700 text-white`
+    : `${base} text-slate-700 hover:bg-zinc-100 hover:text-slate-900`;
 }
 
 /**
@@ -23,15 +25,15 @@ function navLinkClassName({ isActive }: { isActive: boolean }): string {
  */
 export function RootLayout() {
   return (
-    <div className="flex min-h-screen flex-col bg-white">
+    <div className="flex min-h-screen flex-col bg-zinc-50">
       <a
         href={`#${MAIN_CONTENT_ID}`}
-        className="sr-only rounded-md bg-blue-800 px-4 py-2 font-medium text-white focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-10"
+        className="sr-only rounded-md bg-teal-700 px-4 py-2 font-medium text-white focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-10"
       >
         {layoutMessages.skipLink}
       </a>
 
-      <header className="border-b border-slate-200">
+      <header className="border-b border-zinc-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3">
           <p className="text-xl font-bold text-slate-900">{layoutMessages.appName}</p>
           <nav aria-label={layoutMessages.primaryNav}>
@@ -59,8 +61,8 @@ export function RootLayout() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-slate-200">
-        <p className="mx-auto max-w-6xl px-4 py-4 text-sm text-slate-700">
+      <footer className="border-t border-zinc-200">
+        <p className="mx-auto max-w-6xl px-4 py-4 text-sm text-slate-600">
           {layoutMessages.footer}
         </p>
       </footer>

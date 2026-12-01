@@ -302,7 +302,7 @@ export function NewAppointmentForm() {
               />
               {/* The picker only shows the error with its list; keep it visible otherwise. */}
               {slotError !== undefined && !availability.isSuccess && (
-                <p className="text-sm font-medium text-red-800">{slotError}</p>
+                <p className="text-sm font-medium text-rose-700">{slotError}</p>
               )}
             </>
           ) : (
