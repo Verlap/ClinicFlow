@@ -84,7 +84,7 @@ El layout incluye skip link, landmarks y `aria-current` en la navegación. Los f
 ### Infraestructura
 - PostgreSQL 16 en Docker para desarrollo (`docker-compose.yml`), con un script en `docker/postgres-init/` que crea la base `clinicflow_test`.
 - GitHub Actions (`.github/workflows/ci.yml`) con dos jobs en paralelo, backend (con un servicio PostgreSQL 16) y frontend.
-- Despliegue previsto (Fase 6): Supabase Free, Render Free y Vercel Hobby o Cloudflare Pages.
+- Despliegue previsto (Fase 6): Supabase Free, Railway (plan Free) y Vercel Hobby o Cloudflare Pages.
 
 ## Estructura
 
