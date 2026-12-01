@@ -112,7 +112,8 @@ Tareas:
 
 Tareas:
 - Proyecto en Supabase, migraciones y seed aplicados.
-- Backend en Render, frontend en Vercel o Cloudflare Pages, CORS configurado.
+- Backend en Railway (plan Free), frontend en Vercel o Cloudflare Pages, CORS configurado.
+- Comprobar que el servicio de Railway duerme sin tráfico (el crédito Free es de 1 USD al mes) y que el frontend se recupera del `502` del primer arranque.
 - `README.md` final: demo en vivo, enlace a `/docs`, capturas, diagrama de arquitectura, decisiones técnicas, aviso de cold start, cómo correrlo localmente.
 - ADRs en `docs/adr/` (DDD por contextos, restricción de exclusión en PostgreSQL, sistema `LiveRegion`, despliegue gratuito).
 - Opcional: Playwright E2E del flujo "crear cita → ver anuncio → cancelar".
