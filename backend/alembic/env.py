@@ -1,4 +1,4 @@
-"""Alembic environment: async migrations over the same psycopg driver as the app.
+"""Alembic environment: async migrations over the same asyncpg driver as the app.
 
 The URL comes from ``config.attributes["database_url"]`` when a caller (the integration
 tests) passes one, otherwise from ``Settings.DATABASE_URL``. The ORM models of every

@@ -2,8 +2,9 @@
 
 - ``Base``: declarative base whose metadata uses a naming convention, so constraint names in
   Alembic migrations are stable (``pk_``, ``fk_``, ``ix_``, ``uq_``, ``ck_``).
-- ``create_engine`` / ``create_session_factory``: async engine on psycopg 3 configured for
-  small instances and for the Supabase poolers (see docs/01).
+- ``create_engine`` / ``create_session_factory``: async engine on asyncpg configured for
+  small instances and for the Supabase poolers (see docs/01). asyncpg works with every
+  asyncio event loop, including Windows' default ``ProactorEventLoop`` (ADR 0002).
 - ``SqlAlchemyUnitOfWork``: the concrete ``UnitOfWork`` used by the use cases.
 - ``get_session``: FastAPI dependency that opens one session per request and rolls it back if
   the request raises.
@@ -15,6 +16,7 @@ Every context's ORM models subclass ``Base``; repositories receive the request's
 from collections.abc import AsyncIterator
 from functools import lru_cache
 from typing import Any
+from uuid import uuid4
 
 from sqlalchemy import MetaData
 from sqlalchemy.ext.asyncio import (
@@ -40,15 +42,23 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
+def _unique_statement_name() -> str:
+    return f"__asyncpg_{uuid4()}__"
+
+
 def engine_options(*, disable_prepared_statements: bool = False) -> dict[str, Any]:
     """Engine keyword arguments for small instances and the Supabase poolers (docs/01).
 
     ``disable_prepared_statements`` is required behind Supabase's Transaction pooler (port
-    6543), which does not support prepared statements.
+    6543), which does not keep prepared statements between transactions. asyncpg always
+    prepares statements, so the caches are turned off and every statement gets a unique name:
+    two server connections behind the pooler can never collide on ``__asyncpg_stmt_1__``.
     """
     connect_args: dict[str, Any] = {}
     if disable_prepared_statements:
-        connect_args["prepare_threshold"] = None
+        connect_args["statement_cache_size"] = 0
+        connect_args["prepared_statement_cache_size"] = 0
+        connect_args["prepared_statement_name_func"] = _unique_statement_name
     return {
         "pool_pre_ping": True,
         "pool_size": 5,
@@ -58,7 +68,7 @@ def engine_options(*, disable_prepared_statements: bool = False) -> dict[str, An
 
 
 def create_engine(url: str, *, disable_prepared_statements: bool = False) -> AsyncEngine:
-    """Async engine for ``url`` (``postgresql+psycopg://...``). Connects lazily."""
+    """Async engine for ``url`` (``postgresql+asyncpg://...``). Connects lazily."""
     return create_async_engine(
         url, **engine_options(disable_prepared_statements=disable_prepared_statements)
     )

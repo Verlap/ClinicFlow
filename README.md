@@ -67,7 +67,7 @@ El layout incluye skip link, landmarks y `aria-current` en la navegación. Los f
 ### Backend (`backend/`)
 - Python 3.12, gestionado con [`uv`](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`).
 - FastAPI, Pydantic v2 y `pydantic-settings` (configuración por variables de entorno).
-- SQLAlchemy 2 (async) con `psycopg` 3, Unit of Work por petición y migraciones con Alembic.
+- SQLAlchemy 2 (async) con `asyncpg` (funciona igual en Windows, Linux y macOS, ver [ADR 0002](docs/adr/0002-driver-asyncpg.md)), Unit of Work por petición y migraciones con Alembic.
 - Pruebas: pytest, `pytest-asyncio` (`asyncio_mode = "auto"`), `pytest-cov`, `httpx` con `ASGITransport`.
 - Calidad: ruff (lint y formato) y mypy en modo `strict` con el plugin de Pydantic.
 
