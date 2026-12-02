@@ -28,7 +28,7 @@ def test_defaults_allow_starting_without_env_file(clean_env: pytest.MonkeyPatch)
 
     assert settings.APP_ENV == "local"
     assert settings.API_V1_PREFIX == "/api/v1"
-    assert settings.DATABASE_URL.startswith("postgresql+psycopg://")
+    assert settings.DATABASE_URL.startswith("postgresql+asyncpg://")
     assert settings.TEST_DATABASE_URL is None
     assert settings.DB_DISABLE_PREPARED_STATEMENTS is False
     assert settings.CORS_ORIGINS == ["http://localhost:5173"]
@@ -52,16 +52,16 @@ def test_cors_origins_rejects_non_json_value(clean_env: pytest.MonkeyPatch) -> N
 
 def test_values_are_read_from_environment(clean_env: pytest.MonkeyPatch) -> None:
     clean_env.setenv("APP_ENV", "production")
-    clean_env.setenv("DATABASE_URL", "postgresql+psycopg://user:secret@db.example:5432/app")
-    clean_env.setenv("TEST_DATABASE_URL", "postgresql+psycopg://user:secret@localhost/app_test")
+    clean_env.setenv("DATABASE_URL", "postgresql+asyncpg://user:secret@db.example:5432/app")
+    clean_env.setenv("TEST_DATABASE_URL", "postgresql+asyncpg://user:secret@localhost/app_test")
     clean_env.setenv("DB_DISABLE_PREPARED_STATEMENTS", "true")
     clean_env.setenv("DEFAULT_TIMEZONE", "Europe/Madrid")
 
     settings = Settings(_env_file=None)
 
     assert settings.APP_ENV == "production"
-    assert settings.DATABASE_URL == "postgresql+psycopg://user:secret@db.example:5432/app"
-    assert settings.TEST_DATABASE_URL == "postgresql+psycopg://user:secret@localhost/app_test"
+    assert settings.DATABASE_URL == "postgresql+asyncpg://user:secret@db.example:5432/app"
+    assert settings.TEST_DATABASE_URL == "postgresql+asyncpg://user:secret@localhost/app_test"
     assert settings.DB_DISABLE_PREPARED_STATEMENTS is True
     assert settings.DEFAULT_TIMEZONE == "Europe/Madrid"
 

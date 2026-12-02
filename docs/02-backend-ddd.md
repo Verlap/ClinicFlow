@@ -163,7 +163,7 @@ Detalles de la implementación (`scheduling/infrastructure/repositories.py`):
 - Modelos con `Mapped[...]` y `mapped_column`, tipos `Uuid`, `DateTime(timezone=True)`, `Time`, `SmallInteger`.
 - Los modelos ORM nunca salen de `infrastructure/`. Los repositorios devuelven entidades de dominio vía `mappers.py`.
 - Repositorios reciben la `AsyncSession` por constructor; no hacen `commit` (lo hace la Unit of Work).
-- `alembic/env.py` importa los `models.py` de todos los contextos para que `--autogenerate` los vea, y lee la URL desde `Settings`. Alembic corre en modo async con el mismo driver psycopg.
+- `alembic/env.py` importa los `models.py` de todos los contextos para que `--autogenerate` los vea, y lee la URL desde `Settings`. Alembic corre en modo async con el mismo driver asyncpg.
 - Convención de nombres de restricciones en `Base.metadata` (`ix_`, `uq_`, `ck_`, `fk_`, `pk_`) para migraciones estables. En los modelos los `CHECK` llevan nombres cortos (`name="weekday_range"` produce `ck_provider_working_blocks_weekday_range`); en las migraciones el nombre completo va dentro de `op.f()`, porque Alembic aplica la convención también a sus operaciones.
 - La migración inicial `0001_initial_schema` se escribió a mano con el esquema completo de los dos contextos. `alembic check` verifica en local que los modelos coinciden con ella.
 - Las tres tablas tienen RLS activado sin políticas: el backend se conecta como dueño de las tablas (RLS no lo afecta) y la API automática de Supabase no puede leerlas ni escribirlas.

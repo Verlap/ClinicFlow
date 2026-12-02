@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import EmulatedDBAPIException, IntegrityError
 
 from app.contexts.scheduling.domain.value_objects import AppointmentStatus
 from app.contexts.scheduling.infrastructure.mappers import to_domain, to_orm
@@ -86,13 +86,10 @@ def test_to_domain_normalizes_offsets_to_utc_and_skips_creation_rules() -> None:
 
 
 @dataclass
-class _Diag:
-    constraint_name: str | None
-
-
-@dataclass
 class _DriverError(Exception):
-    diag: _Diag
+    """Stands in for an asyncpg exception, which exposes ``constraint_name`` directly."""
+
+    constraint_name: str | None
 
 
 def _integrity_error(orig: BaseException) -> IntegrityError:
@@ -102,17 +99,22 @@ def _integrity_error(orig: BaseException) -> IntegrityError:
 @pytest.mark.parametrize(
     ("orig", "expected"),
     [
-        (_DriverError(_Diag(NO_OVERLAP_CONSTRAINT)), NO_OVERLAP_CONSTRAINT),
+        (_DriverError(NO_OVERLAP_CONSTRAINT), NO_OVERLAP_CONSTRAINT),
+        # How SQLAlchemy's asyncpg dialect wraps the driver's exception.
         (
-            _DriverError(_Diag("fk_appointments_provider_id_providers")),
+            EmulatedDBAPIException("exclusion violation", _DriverError(NO_OVERLAP_CONSTRAINT)),
+            NO_OVERLAP_CONSTRAINT,
+        ),
+        (
+            _DriverError("fk_appointments_provider_id_providers"),
             "fk_appointments_provider_id_providers",
         ),
-        (_DriverError(_Diag(None)), None),
-        (ValueError("no diag"), None),
+        (_DriverError(None), None),
+        (ValueError("no constraint"), None),
     ],
-    ids=["overlap", "other-constraint", "no-name", "no-diag"],
+    ids=["overlap", "overlap-wrapped", "other-constraint", "no-name", "no-constraint-attribute"],
 )
-def test_violated_constraint_reads_the_driver_diagnostics(
+def test_violated_constraint_reads_the_driver_exception(
     orig: BaseException, expected: str | None
 ) -> None:
     assert violated_constraint(_integrity_error(orig)) == expected

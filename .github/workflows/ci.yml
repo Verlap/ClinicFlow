@@ -31,8 +31,8 @@ jobs:
           --health-retries 10
     env:
       APP_ENV: test
-      DATABASE_URL: postgresql+psycopg://clinicflow:clinicflow@localhost:5432/clinicflow_test
-      TEST_DATABASE_URL: postgresql+psycopg://clinicflow:clinicflow@localhost:5432/clinicflow_test
+      DATABASE_URL: postgresql+asyncpg://clinicflow:clinicflow@localhost:5432/clinicflow_test
+      TEST_DATABASE_URL: postgresql+asyncpg://clinicflow:clinicflow@localhost:5432/clinicflow_test
     steps:
       - uses: actions/checkout@v4
 
