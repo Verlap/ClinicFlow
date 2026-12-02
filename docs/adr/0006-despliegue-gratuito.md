@@ -54,7 +54,7 @@ La configuración de Railway y Vercel se hace en sus paneles y no se versiona (`
 
 ## Consecuencias
 
-- **Coste cero, a cambio de cold starts.** La primera petición después de un rato sin tráfico tarda mientras el servicio de Railway despierta, y puede devolver `502`. El frontend avisa si una petición tarda más de 3 s ("Conectando con el servidor...", ver ADR 0005) y ofrece "Reintentar" si la petición falla. El README lo explica.
+- **Coste cero, a cambio de cold starts.** La primera petición después de un rato sin tráfico tarda mientras el servicio de Railway despierta, y puede devolver `502`. En la comprobación de la Fase 6 (2026-12-02), con Serverless activado y tras 15 minutos sin tráfico, la primera petición a `/api/v1/health?db=true` tardó 8,5 s y las siguientes menos de 1 s, sin `502`. El frontend avisa si una petición tarda más de 3 s ("Conectando con el servidor...", ver ADR 0005) y ofrece "Reintentar" si la petición falla. El README lo explica.
 - **El crédito de 1 USD al mes depende de que el servicio duerma.** Un proceso de unos 100 MB encendido todo el mes ya lo gasta. Si conexiones abiertas a la base de datos impiden que duerma, hay que ajustar el pool de SQLAlchemy, por ejemplo con `NullPool` en producción. Si el crédito se agota, el backend se detiene hasta el siguiente ciclo.
 - **Supabase pausa los proyectos Free tras un periodo de inactividad.** Se reactivan desde el panel. Las migraciones y el seed son reproducibles e idempotentes, así que la base se puede reconstruir si hiciera falta.
 - **Cada despliegue aplica migraciones.** Una migración que falle deja el despliegue sin pasar el healthcheck y Railway mantiene la versión anterior en servicio.

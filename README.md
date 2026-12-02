@@ -269,7 +269,7 @@ Cada despliegue del backend aplica las migraciones pendientes antes de aceptar t
 
 ### Avisos del plan gratuito
 
-- **Cold start (Railway):** el servicio duerme tras unos minutos sin tráfico y despierta con la siguiente petición, que tarda más y puede devolver `502`. El frontend muestra "Conectando con el servidor. La primera carga puede tardar hasta un minuto." si una petición tarda más de 3 s, y permite reintentar si falla.
+- **Cold start (Railway):** el servicio duerme tras unos minutos sin tráfico y despierta con la siguiente petición, que tarda más (unos 8 a 9 s en las pruebas) y puede devolver `502`. El frontend muestra "Conectando con el servidor. La primera carga puede tardar hasta un minuto." si una petición tarda más de 3 s, y permite reintentar si falla.
 - **Crédito mensual (Railway):** el plan Free incluye 1 USD de uso al mes, sin acumulación. La demo cabe en ese crédito porque el servicio duerme. Si se agotara, el backend quedaría detenido hasta el siguiente ciclo.
 - **Pausa por inactividad (Supabase):** los proyectos Free se pausan tras un periodo sin actividad y se reactivan desde el panel. Las migraciones y el seed son reproducibles e idempotentes.
 - **Seguridad de los datos (Supabase):** las tablas tienen RLS activado sin políticas, así que la API automática de Supabase no puede leerlas ni escribirlas. Solo el backend accede a la base, como dueño de las tablas.
