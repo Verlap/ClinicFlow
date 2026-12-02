@@ -85,7 +85,7 @@ clinicflow/
 | `uv` | Gestión de dependencias y entorno virtual |
 | FastAPI | API HTTP |
 | Pydantic v2 + `pydantic-settings` | Validación y configuración |
-| SQLAlchemy 2.0 (async) + `psycopg[binary]` 3 | ORM y driver (sirve para async y para Alembic) |
+| SQLAlchemy 2.1 (async) + `asyncpg` | ORM y driver (sirve para async y para Alembic; funciona con cualquier event loop, también en Windows, ver ADR 0002) |
 | Alembic | Migraciones |
 | `email-validator` | `EmailStr` |
 | pytest, `pytest-asyncio`, `httpx` | Pruebas |
@@ -113,8 +113,8 @@ Si alguna de estas librerías complica algo sin aportar, se puede sustituir, per
 ```dotenv
 APP_ENV=local
 API_V1_PREFIX=/api/v1
-DATABASE_URL=postgresql+psycopg://clinicflow:clinicflow@localhost:5432/clinicflow
-TEST_DATABASE_URL=postgresql+psycopg://clinicflow:clinicflow@localhost:5432/clinicflow_test
+DATABASE_URL=postgresql+asyncpg://clinicflow:clinicflow@localhost:5432/clinicflow
+TEST_DATABASE_URL=postgresql+asyncpg://clinicflow:clinicflow@localhost:5432/clinicflow_test
 DB_DISABLE_PREPARED_STATEMENTS=false
 CORS_ORIGINS=["http://localhost:5173"]
 DEFAULT_TIMEZONE=America/Bogota
@@ -135,8 +135,8 @@ VITE_API_URL=http://localhost:8000/api/v1
 ### Supabase (producción de la demo)
 - Crear un proyecto en el plan Free. Copiar la cadena de conexión desde *Connect*.
 - **Usar el Session pooler** (Supavisor, puerto `5432` en el host `*.pooler.supabase.com`). La conexión directa de Supabase es solo IPv6 y la documentación de Railway no garantiza salida por IPv6; el pooler funciona por IPv4.
-- Si se usa el Transaction pooler (puerto `6543`), poner `DB_DISABLE_PREPARED_STATEMENTS=true`: el engine debe pasar `connect_args={"prepare_threshold": None}` a psycopg, porque ese modo no soporta prepared statements.
-- Cambiar el esquema del driver: `postgresql://...` → `postgresql+psycopg://...`.
+- Si se usa el Transaction pooler (puerto `6543`), poner `DB_DISABLE_PREPARED_STATEMENTS=true`: el engine pasa a asyncpg `statement_cache_size=0`, `prepared_statement_cache_size=0` y un nombre único por sentencia (`prepared_statement_name_func`), porque ese modo no conserva prepared statements entre transacciones.
+- Cambiar el esquema del driver: `postgresql://...` → `postgresql+asyncpg://...`.
 - Configuración del engine: `pool_pre_ping=True`, `pool_size=5`, `max_overflow=5` (instancias pequeñas).
 - El backend se conecta como rol de base de datos; no se usa PostgREST. Dejar RLS activado en las tablas sin políticas públicas para que la API automática de Supabase no las exponga, y documentarlo en el README.
 - La extensión `btree_gist` se habilita en la primera migración (`CREATE EXTENSION IF NOT EXISTS btree_gist`).

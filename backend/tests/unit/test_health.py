@@ -75,7 +75,7 @@ async def test_health_with_db_reports_unavailable_database(
     app: FastAPI, client: AsyncClient
 ) -> None:
     # Port 1 refuses connections immediately: no real database is involved.
-    engine = create_engine("postgresql+psycopg://user:pass@127.0.0.1:1/none")
+    engine = create_engine("postgresql+asyncpg://user:pass@127.0.0.1:1/none")
 
     async def _unreachable_session() -> AsyncIterator[AsyncSession]:
         async with create_session_factory(engine)() as session:
