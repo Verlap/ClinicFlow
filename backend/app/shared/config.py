@@ -15,7 +15,7 @@ type AppEnv = Literal["local", "test", "production"]
 
 # No credentials here: user and password come from DATABASE_URL in the environment, or
 # from libpq defaults (PGUSER / PGPASSWORD) when this fallback is used locally.
-_DEFAULT_DATABASE_URL = "postgresql+psycopg://localhost:5432/clinicflow"
+_DEFAULT_DATABASE_URL = "postgresql+asyncpg://localhost:5432/clinicflow"
 
 
 class Settings(BaseSettings):

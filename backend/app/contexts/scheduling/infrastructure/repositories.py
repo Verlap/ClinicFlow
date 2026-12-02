@@ -20,7 +20,6 @@ repository); the lock only makes concurrent losers fail without a deadlock.
 
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, func, select, text
@@ -44,9 +43,12 @@ def agenda_lock_key(provider_id: UUID) -> int:
 
 
 def violated_constraint(error: IntegrityError) -> str | None:
-    """Name of the constraint behind ``error``, from psycopg's diagnostics if available."""
-    diag: Any = getattr(error.orig, "diag", None)
-    name = getattr(diag, "constraint_name", None)
+    """Name of the constraint behind ``error``, as reported by the driver if available.
+
+    SQLAlchemy wraps asyncpg's errors; ``driver_exception`` is asyncpg's own exception, which
+    carries ``constraint_name``.
+    """
+    name = getattr(error.driver_exception, "constraint_name", None)
     return name if isinstance(name, str) else None
 
 

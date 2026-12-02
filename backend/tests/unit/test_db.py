@@ -53,13 +53,18 @@ def test_engine_options_for_small_instances_keep_prepared_statements() -> None:
 def test_engine_options_disable_prepared_statements_for_transaction_pooler() -> None:
     options = engine_options(disable_prepared_statements=True)
 
-    assert options["connect_args"] == {"prepare_threshold": None}
+    connect_args = options["connect_args"]
+    assert connect_args["statement_cache_size"] == 0
+    assert connect_args["prepared_statement_cache_size"] == 0
+    first, second = (connect_args["prepared_statement_name_func"]() for _ in range(2))
+    assert first.startswith("__asyncpg_")
+    assert first != second
 
 
 async def test_engine_from_settings_uses_database_url_without_connecting(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@db.example:6543/app")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@db.example:6543/app")
     monkeypatch.setenv("DB_DISABLE_PREPARED_STATEMENTS", "true")
     get_settings.cache_clear()
 
