@@ -47,7 +47,7 @@ La configuración de Railway y Vercel se hace en sus paneles y no se versiona (`
 
 ## Alternativas consideradas
 
-- **Render (Free Web Service) para el backend:** fue el destino inicial y se reemplazó por Railway antes de desplegar (PR #7).
+- **Render (Free Web Service) para el backend:** fue el destino inicial. Se reemplazó por Railway antes de desplegar (PR #7) por preferencia de uso de la plataforma.
 - **Cloudflare Pages para el frontend:** es equivalente para una SPA estática (con `public/_redirects` en lugar de `vercel.json`). Se eligió Vercel, y el cambio no afectaría al código.
 - **Plan Hobby de Railway (5 USD al mes):** no tiene el límite de 1 USD, pero ya no es gratuito. Es la salida si el crédito del plan Free no alcanza.
 - **Base de datos en Railway en vez de Supabase:** consumiría el mismo crédito de 1 USD al mes que ya necesita el backend.
