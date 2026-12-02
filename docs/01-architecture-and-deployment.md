@@ -154,6 +154,7 @@ VITE_API_URL=http://localhost:8000/api/v1
 - Healthcheck path: `/api/v1/health` (Settings → Deploy). Railway solo lo usa al desplegar: no pone en servicio la versión nueva hasta que responde 2xx. No lo vigila después.
 - Dominio público: generar uno `*.up.railway.app` en Settings → Networking. El plan Free no admite dominio propio.
 - Variables: `APP_ENV=production`, `DATABASE_URL`, `CORS_ORIGINS=["https://<frontend>.vercel.app","http://localhost:5173"]`, `DEFAULT_TIMEZONE`.
+- Watch Paths: `/backend/**` (Settings → Source), para que un push que solo toca `frontend/` no redespliegue el backend.
 - La configuración se hace en el panel y no se versiona `railway.json` / `railway.toml`: Railway marcó config-as-code como heredado (soportado hasta 2027-01-01).
 - Límites del plan Free:
   - 1 USD de uso al mes, sin tarjeta; no se acumula. Si se agota, el servicio se detiene hasta el siguiente ciclo.
@@ -169,19 +170,22 @@ VITE_API_URL=http://localhost:8000/api/v1
 ### Frontend → Vercel (Hobby) o Cloudflare Pages (Free)
 - Root Directory `frontend`, install `bun install`, build `bun run build`, output `dist` (Vercel y Cloudflare Pages detectan Bun por `bun.lock`).
 - Variable `VITE_API_URL=https://<backend>.up.railway.app/api/v1`.
-- `frontend/vercel.json` para que las rutas SPA no den 404 al recargar:
+- `frontend/vercel.json`:
   ```json
   {
+    "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
     "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
   }
   ```
+  - `rewrites`: las rutas SPA no dan 404 al recargar.
+  - `ignoreCommand`: Vercel omite el deploy si el último commit no tocó `frontend/` (el comando corre desde el Root Directory y sale con código 0 cuando no hay cambios). Compara solo el último commit con el anterior: si en un push con varios commits solo uno intermedio tocó `frontend/`, ese cambio se despliega con el siguiente deploy.
 - En Cloudflare Pages, el equivalente es `frontend/public/_redirects` con la línea `/* /index.html 200`.
 
 ## Endpoint de salud
 `GET /api/v1/health` responde rápido sin tocar la base de datos. `GET /api/v1/health?db=true` además ejecuta `SELECT 1`. Formato en `docs/04-api-contract.md`.
 
 ## CI — `.github/workflows/ci.yml`
-Se ejecuta en cada push y pull request. Dos jobs en paralelo:
+Se ejecuta en cada push a `main` y en cada pull request. Un job `changes` (`dorny/paths-filter`) detecta qué carpetas cambiaron, y los jobs `backend` y `frontend` corren en paralelo solo si cambió su carpeta. Si cambia el propio `ci.yml`, corren los dos. Un job que no corre queda como *skipped*, que GitHub cuenta como aprobado en los checks obligatorios; por eso se usa este filtro y no `paths:` en el disparador, que dejaría el check esperando para siempre.
 
 **backend**
 - Servicio `postgres:16` con base `clinicflow_test`.
