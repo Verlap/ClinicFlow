@@ -54,8 +54,10 @@ AppointmentId = Annotated[UUID, Path(description="Identificador (UUID) de la cit
     response_model=AppointmentListResponse,
     summary="Listar citas",
     description=(
-        "Devuelve una página de citas ordenadas por `starts_at` ascendente (desempate por "
-        "`id`). Filtros opcionales: `provider_id`, `status` y el rango `[date_from, date_to)` "
+        "Devuelve una página de citas ordenadas por `sort_by` en el sentido `sort_dir` (por "
+        "defecto, `starts_at` ascendente; desempate por `starts_at` e `id`). Los nombres se "
+        "ordenan sin distinguir mayúsculas y con los números por su valor (2 antes que 10). "
+        "Filtros opcionales: `provider_id`, `status` y el rango `[date_from, date_to)` "
         "sobre `starts_at` (fechas con zona horaria). `total` cuenta todas las citas que "
         "cumplen los filtros, sin importar `limit` y `offset`. Parámetros inválidos (por "
         "ejemplo `limit` fuera de 1-100 o fechas sin zona horaria) responden `422 "
@@ -73,6 +75,8 @@ async def list_appointments(
             status=params.status,
             date_from=params.date_from,
             date_to=params.date_to,
+            sort_by=params.sort_by,
+            sort_dir=params.sort_dir,
             limit=params.limit,
             offset=params.offset,
         )

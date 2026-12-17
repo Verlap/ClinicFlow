@@ -200,6 +200,74 @@ describe('AppointmentsListPage', () => {
     });
   });
 
+  it('sorts every page by the chosen column, with numbers by value', async () => {
+    db.appointments = [];
+    seedAppointments(25);
+    const { user, router, container } = renderList('/appointments?status=scheduled&page=2');
+    await findTable();
+    const header = (name: string) => screen.getByRole('columnheader', { name });
+    const patients = () =>
+      dataRows(screen.getByRole('table')).map(
+        (tableRow) => within(tableRow).getAllByRole('cell')[1]?.textContent,
+      );
+    const numbered = (numbers: number[]) => numbers.map((number) => `Paciente ${String(number)}`);
+    expect(header('Fecha y hora')).toHaveAttribute('aria-sort', 'ascending');
+    expect(header('Paciente')).not.toHaveAttribute('aria-sort');
+
+    await user.click(screen.getByRole('button', { name: 'Paciente' }));
+
+    // Back to page 1, keeping the filter: 1, 2, 3 ... 20, not 1, 10, 11 ... 2.
+    expect(router.state.location.search).toBe('?status=scheduled&sort=patient_name');
+    await waitFor(() => {
+      expect(patients()).toEqual(numbered(Array.from({ length: 20 }, (_, index) => index + 1)));
+    });
+    expect(header('Paciente')).toHaveAttribute('aria-sort', 'ascending');
+    expect(header('Fecha y hora')).not.toHaveAttribute('aria-sort');
+    await waitFor(() => {
+      expect(liveRegions().polite).toHaveTextContent('Ordenado por Paciente, ascendente');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Paciente' }));
+
+    expect(router.state.location.search).toBe('?status=scheduled&sort=patient_name&dir=desc');
+    await waitFor(() => {
+      // Numbers that only exist on page 2 in ascending order: the API sorts, not the page.
+      expect(patients().slice(0, 3)).toEqual(numbered([25, 24, 23]));
+    });
+    expect(header('Paciente')).toHaveAttribute('aria-sort', 'descending');
+    await waitFor(() => {
+      expect(liveRegions().polite).toHaveTextContent('Ordenado por Paciente, descendente');
+    });
+    expect(screen.getByRole('button', { name: 'Paciente' })).toHaveFocus();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('keeps the sort when filtering and ignores an unknown column in the URL', async () => {
+    const { user, router } = renderList('/appointments?sort=provider_name&dir=desc');
+    await findTable();
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: filterMessages.status }),
+      statusLabels.confirmed,
+    );
+    await user.click(screen.getByRole('button', { name: filterMessages.submit }));
+    expect(router.state.location.search).toBe('?status=confirmed&sort=provider_name&dir=desc');
+
+    await router.navigate('/appointments?sort=reason');
+    await waitFor(() => {
+      expect(screen.getByRole('columnheader', { name: 'Fecha y hora' })).toHaveAttribute(
+        'aria-sort',
+        'ascending',
+      );
+    });
+  });
+
+  it('only offers sorting on columns with data', async () => {
+    renderList();
+    const actions = within(await findTable()).getByRole('columnheader', { name: 'Acciones' });
+    expect(within(actions).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('announces a network failure and recovers with "Reintentar"', async () => {
     server.use(http.get(apiUrl('/appointments'), () => HttpResponse.error()));
     const { user } = renderList();

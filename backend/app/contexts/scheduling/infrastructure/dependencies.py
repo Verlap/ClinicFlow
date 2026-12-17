@@ -63,5 +63,7 @@ def get_get_appointment_use_case(repository: AppointmentRepositoryDep) -> GetApp
     return GetAppointment(repository=repository)
 
 
-def get_list_appointments_use_case(repository: AppointmentRepositoryDep) -> ListAppointments:
-    return ListAppointments(repository=repository)
+def get_list_appointments_use_case(
+    repository: AppointmentRepositoryDep, providers: ProviderGatewayDep
+) -> ListAppointments:
+    return ListAppointments(repository=repository, providers=providers)

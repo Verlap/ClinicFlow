@@ -32,3 +32,7 @@ class ProviderGateway(Protocol):
     async def get_snapshot(self, provider_id: UUID) -> ProviderSnapshot | None:
         """Return the provider's scheduling-relevant data, or ``None`` if it does not exist."""
         ...
+
+    async def list_ids_by_name(self) -> tuple[UUID, ...]:
+        """Ids of every provider, active or not, sorted by provider name."""
+        ...

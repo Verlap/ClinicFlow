@@ -81,7 +81,14 @@ def test_query_parameters_are_documented_with_their_bounds(openapi: dict[str, An
     availability = openapi["paths"][f"{PREFIX}/{{provider_id}}/availability"]["get"]
     date_parameter = next(item for item in availability["parameters"] if item["name"] == "date")
 
-    assert set(parameters) == {"specialty", "active_only", "limit", "offset"}
+    assert set(parameters) == {
+        "specialty",
+        "active_only",
+        "sort_by",
+        "sort_dir",
+        "limit",
+        "offset",
+    }
     assert parameters["limit"]["schema"]["minimum"] == 1
     assert parameters["limit"]["schema"]["maximum"] == 100
     assert parameters["limit"]["schema"]["default"] == 20

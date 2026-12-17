@@ -1,9 +1,11 @@
 import { Link } from 'react-router';
 import { CLINIC_TIMEZONE, formatDateTime } from '../../../shared/lib/dates.ts';
+import type { Sort } from '../../../shared/lib/sorting.ts';
+import { ColumnHeader, SortableColumnHeader } from '../../../shared/ui/ColumnHeader.tsx';
 import { StatusBadge } from '../../../shared/ui/StatusBadge.tsx';
 import type { Provider } from '../../providers/api.ts';
 import { agendaMessages, tableMessages } from '../agendaMessages.ts';
-import type { Appointment } from '../api.ts';
+import type { Appointment, AppointmentSortField } from '../api.ts';
 import { statusLabels, statusTones } from '../messages.ts';
 
 interface AppointmentTableProps {
@@ -12,17 +14,24 @@ interface AppointmentTableProps {
   total: number;
   /** Providers by id, for names and time zones. Empty while they load. */
   providersById: ReadonlyMap<string, Provider>;
+  /** Order of `appointments`. The API sorts, so it covers every page, not just this one. */
+  sort: Sort<AppointmentSortField>;
+  onSortChange: (sort: Sort<AppointmentSortField>) => void;
 }
 
-const headerClassName =
-  'border-b border-zinc-200 bg-zinc-50 px-4 py-2.5 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase';
 const cellClassName = 'border-b border-zinc-100 px-4 py-3 align-top';
 
 /**
  * Appointments of the current page. Dates are shown in the provider's time zone (the clinic's
  * while providers load). Each row link has a unique accessible name with patient and time.
  */
-export function AppointmentTable({ appointments, total, providersById }: AppointmentTableProps) {
+export function AppointmentTable({
+  appointments,
+  total,
+  providersById,
+  sort,
+  onSortChange,
+}: AppointmentTableProps) {
   return (
     <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white shadow-sm">
       <table className="w-full border-collapse text-slate-900">
@@ -31,21 +40,19 @@ export function AppointmentTable({ appointments, total, providersById }: Appoint
         </caption>
         <thead>
           <tr>
-            <th scope="col" className={headerClassName}>
+            <SortableColumnHeader field="starts_at" sort={sort} onSortChange={onSortChange}>
               {tableMessages.columns.dateTime}
-            </th>
-            <th scope="col" className={headerClassName}>
+            </SortableColumnHeader>
+            <SortableColumnHeader field="patient_name" sort={sort} onSortChange={onSortChange}>
               {tableMessages.columns.patient}
-            </th>
-            <th scope="col" className={headerClassName}>
+            </SortableColumnHeader>
+            <SortableColumnHeader field="provider_name" sort={sort} onSortChange={onSortChange}>
               {tableMessages.columns.provider}
-            </th>
-            <th scope="col" className={headerClassName}>
+            </SortableColumnHeader>
+            <SortableColumnHeader field="status" sort={sort} onSortChange={onSortChange}>
               {tableMessages.columns.status}
-            </th>
-            <th scope="col" className={headerClassName}>
-              {tableMessages.columns.actions}
-            </th>
+            </SortableColumnHeader>
+            <ColumnHeader>{tableMessages.columns.actions}</ColumnHeader>
           </tr>
         </thead>
         <tbody>

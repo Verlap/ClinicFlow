@@ -35,6 +35,61 @@ function page<T>(items: T[], url: URL) {
   return { items: items.slice(offset, offset + limit), total: items.length, limit, offset };
 }
 
+const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+
+/**
+ * Sorts like the API: `sort_by` (or `defaultField`) in `sort_dir`, text with digits compared by
+ * value, and `undefined` always last. Ties keep the order of `items`.
+ */
+function sorted<T>(
+  items: T[],
+  url: URL,
+  defaultField: string,
+  valueOf: (item: T, field: string) => string | number | undefined,
+): T[] {
+  const field = url.searchParams.get('sort_by') ?? defaultField;
+  const sign = url.searchParams.get('sort_dir') === 'desc' ? -1 : 1;
+  return items.toSorted((a, b) => {
+    const [left, right] = [valueOf(a, field), valueOf(b, field)];
+    if (left === undefined || right === undefined) {
+      return Number(left === undefined) - Number(right === undefined);
+    }
+    return sign * collator.compare(String(left), String(right));
+  });
+}
+
+function providerSortValue(provider: Schemas['ProviderResponse'], field: string) {
+  switch (field) {
+    case 'specialty':
+      return provider.specialty;
+    case 'timezone':
+      return provider.timezone;
+    case 'schedule':
+      return provider.working_blocks
+        .map((block) => `${String(block.weekday)} ${block.start_time}`)
+        .toSorted()[0];
+    case 'status':
+      return provider.is_active ? 0 : 1;
+    default:
+      return provider.full_name;
+  }
+}
+
+const STATUS_ORDER = ['scheduled', 'confirmed', 'completed', 'cancelled', 'no_show'];
+
+function appointmentSortValue(appointment: Schemas['AppointmentResponse'], field: string) {
+  switch (field) {
+    case 'patient_name':
+      return appointment.patient_name;
+    case 'provider_name':
+      return db.providers.find((item) => item.id === appointment.provider_id)?.full_name;
+    case 'status':
+      return STATUS_ORDER.indexOf(appointment.status);
+    default:
+      return Date.parse(appointment.starts_at);
+  }
+}
+
 let nextId = 1;
 function newId(): string {
   const suffix = String(nextId).padStart(12, '0');
@@ -66,7 +121,9 @@ export const handlers = [
         (provider) => specialty === undefined || provider.specialty.toLowerCase() === specialty,
       )
       .sort((a, b) => a.full_name.localeCompare(b.full_name));
-    return HttpResponse.json<Schemas['ProviderPageResponse']>(page(items, url));
+    return HttpResponse.json<Schemas['ProviderPageResponse']>(
+      page(sorted(items, url, 'full_name', providerSortValue), url),
+    );
   }),
 
   http.post(apiUrl('/providers'), async ({ request }) => {
@@ -114,7 +171,9 @@ export const handlers = [
       .filter((item) => from === null || new Date(item.starts_at) >= new Date(from))
       .filter((item) => to === null || new Date(item.starts_at) < new Date(to))
       .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-    return HttpResponse.json<Schemas['AppointmentListResponse']>(page(items, url));
+    return HttpResponse.json<Schemas['AppointmentListResponse']>(
+      page(sorted(items, url, 'starts_at', appointmentSortValue), url),
+    );
   }),
 
   http.post(apiUrl('/appointments'), async ({ request }) => {

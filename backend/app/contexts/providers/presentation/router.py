@@ -36,6 +36,7 @@ from app.contexts.providers.application.use_cases import (
     ReplaceProviderSchedule,
 )
 from app.contexts.providers.domain.entities import Provider
+from app.contexts.providers.domain.repositories import ProviderSortField
 from app.contexts.providers.infrastructure.dependencies import (
     get_change_provider_status_use_case,
     get_get_provider_use_case,
@@ -54,6 +55,7 @@ from app.contexts.providers.presentation.schemas import (
     TimeSlotResponse,
     WorkingBlockSchema,
 )
+from app.shared.domain.sorting import SortDirection
 from app.shared.presentation.errors import VALIDATION_MESSAGE, error_responses
 
 router = APIRouter(prefix="/providers", tags=["providers"])
@@ -187,10 +189,12 @@ _NOT_FOUND_ENTRY = ("El profesional no existe (`not_found`).", {"not_found": _NO
     response_model=ProviderPageResponse,
     summary="Listar profesionales",
     description=(
-        "Devuelve una página de profesionales ordenada por `full_name` (sin distinguir "
-        "mayúsculas) y luego por `id`, de modo que las páginas son estables. `specialty` "
-        "filtra por coincidencia exacta sin distinguir mayúsculas; por defecto solo se "
-        "listan profesionales activos. `total` cuenta todas las coincidencias."
+        "Devuelve una página de profesionales ordenada por `sort_by` en el sentido `sort_dir` "
+        "(por defecto, `full_name` ascendente) y luego por nombre e `id`, de modo que las "
+        "páginas son estables. El texto se ordena sin distinguir mayúsculas y con los números "
+        "por su valor (2 antes que 10). `specialty` filtra por coincidencia exacta sin "
+        "distinguir mayúsculas; por defecto solo se listan profesionales activos. `total` "
+        "cuenta todas las coincidencias."
     ),
     responses=_documented_errors(
         {422: ("Parámetros de consulta inválidos (`validation_error`).", {"query": _INVALID_QUERY})}
@@ -205,13 +209,32 @@ async def list_providers(
     active_only: Annotated[
         bool, Query(description="Si es `true`, solo profesionales activos.")
     ] = True,
+    sort_by: Annotated[
+        ProviderSortField,
+        Query(
+            description=(
+                "Columna de orden. `schedule` compara el primer bloque de la semana (sin "
+                "horario, siempre al final); `status` ascendente pone primero a los activos."
+            )
+        ),
+    ] = ProviderSortField.FULL_NAME,
+    sort_dir: Annotated[
+        SortDirection, Query(description="Sentido del orden: `asc` o `desc`.")
+    ] = SortDirection.ASC,
     limit: Annotated[
         int, Query(ge=MIN_LIMIT, le=MAX_LIMIT, description="Tamaño de página (1-100).")
     ] = DEFAULT_LIMIT,
     offset: Annotated[int, Query(ge=0, description="Elementos a saltar (0 o más).")] = 0,
 ) -> ProviderPageResponse:
     page = await use_case.execute(
-        ListProvidersQuery(specialty=specialty, active_only=active_only, limit=limit, offset=offset)
+        ListProvidersQuery(
+            specialty=specialty,
+            active_only=active_only,
+            sort_by=sort_by,
+            sort_dir=sort_dir,
+            limit=limit,
+            offset=offset,
+        )
     )
     return ProviderPageResponse(
         items=[to_response(provider) for provider in page.items],

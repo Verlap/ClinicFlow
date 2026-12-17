@@ -88,10 +88,22 @@ class ListProviders:
         items, total = await self._repository.search(
             specialty=query.specialty,
             active_only=query.active_only,
+            sort_by=query.sort_by,
+            sort_dir=query.sort_dir,
             limit=query.limit,
             offset=query.offset,
         )
         return ProviderPage(items=tuple(items), total=total, limit=query.limit, offset=query.offset)
+
+
+class ListProviderIdsByName:
+    """Every provider id in name order; lets ``scheduling`` sort its list by provider name."""
+
+    def __init__(self, repository: ProviderRepository) -> None:
+        self._repository = repository
+
+    async def execute(self) -> tuple[UUID, ...]:
+        return tuple(await self._repository.list_ids_by_name())
 
 
 class ReplaceProviderSchedule:

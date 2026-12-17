@@ -15,6 +15,7 @@ from app.contexts.providers.application.queries import GetProviderQuery, ListPro
 from app.contexts.providers.application.use_cases import (
     ChangeProviderStatus,
     GetProvider,
+    ListProviderIdsByName,
     ListProviders,
     RegisterProvider,
     ReplaceProviderSchedule,
@@ -27,7 +28,9 @@ from app.contexts.providers.domain.exceptions import (
     OverlappingWorkingBlocksError,
     ProviderNotFoundError,
 )
+from app.contexts.providers.domain.repositories import ProviderSortField
 from app.contexts.providers.domain.value_objects import Specialty, WorkingBlock
+from app.shared.domain.sorting import SortDirection
 from tests.unit.fakes import FakeUnitOfWork, FixedClock
 from tests.unit.providers.fakes import InMemoryProviderRepository
 
@@ -479,6 +482,30 @@ class TestListProviders:
         await repository.add(low)
         page = await ListProviders(repository).execute(ListProvidersQuery())
         assert [p.id for p in page.items] == [low.id, high.id]
+
+    async def test_sorts_by_the_requested_column_and_direction(
+        self, repository: InMemoryProviderRepository, populated: list[Provider]
+    ) -> None:
+        page = await ListProviders(repository).execute(
+            ListProvidersQuery(
+                active_only=False,
+                sort_by=ProviderSortField.STATUS,
+                sort_dir=SortDirection.DESC,
+            )
+        )
+        assert [p.full_name for p in page.items] == [
+            "Diego Pardo",
+            "ana Torres",
+            "Beatriz Díaz",
+            "Carlos Ruiz",
+        ]
+
+    async def test_ids_by_name_include_inactive_providers(
+        self, repository: InMemoryProviderRepository, populated: list[Provider]
+    ) -> None:
+        carlos, ana, beatriz, diego = populated
+        found = await ListProviderIdsByName(repository).execute()
+        assert found == (ana.id, beatriz.id, carlos.id, diego.id)
 
     async def test_empty_repository(self, repository: InMemoryProviderRepository) -> None:
         page = await ListProviders(repository).execute(ListProvidersQuery())

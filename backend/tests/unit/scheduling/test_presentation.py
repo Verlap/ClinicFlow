@@ -133,7 +133,16 @@ def test_path_and_query_parameters_are_described(openapi: dict[str, Any]) -> Non
     detail = openapi["paths"]["/api/v1/appointments/{appointment_id}"]["get"]["parameters"]
 
     names = {parameter["name"] for parameter in listing}
-    assert names == {"provider_id", "status", "date_from", "date_to", "limit", "offset"}
+    assert names == {
+        "provider_id",
+        "status",
+        "date_from",
+        "date_to",
+        "sort_by",
+        "sort_dir",
+        "limit",
+        "offset",
+    }
     for parameter in [*listing, *detail]:
         assert parameter.get("description"), parameter["name"]
     assert detail[0]["schema"]["format"] == "uuid"
