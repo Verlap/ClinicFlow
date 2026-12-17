@@ -5,7 +5,9 @@ from datetime import date
 from uuid import UUID
 
 from app.contexts.providers.domain.exceptions import InvalidPaginationError
+from app.contexts.providers.domain.repositories import ProviderSortField
 from app.contexts.providers.domain.value_objects import normalize_spaces
+from app.shared.domain.sorting import SortDirection
 
 MIN_LIMIT = 1
 MAX_LIMIT = 100
@@ -30,6 +32,8 @@ class ListProvidersQuery:
 
     specialty: str | None = None
     active_only: bool = True
+    sort_by: ProviderSortField = ProviderSortField.FULL_NAME
+    sort_dir: SortDirection = SortDirection.ASC
     limit: int = DEFAULT_LIMIT
     offset: int = 0
 

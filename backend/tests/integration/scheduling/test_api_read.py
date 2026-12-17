@@ -196,6 +196,72 @@ async def test_list_paginates_with_limit_and_offset(
     assert beyond.json() == {"items": [], "total": 6, "limit": 100, "offset": 10}
 
 
+async def _listed(api_client: AsyncClient, field: str, **params: Any) -> list[Any]:
+    response = await api_client.get(APPOINTMENTS_URL, params=params)
+    assert response.status_code == 200, response.text
+    return [item[field] for item in response.json()["items"]]
+
+
+async def test_list_sorts_patient_numbers_by_value_across_pages(
+    api_client: AsyncClient, engine: AsyncEngine, provider_id: UUID
+) -> None:
+    for position, number in enumerate((10, 2, 20, 1, 11, 3)):
+        start = bogota(7, 8 + position)
+        await insert_appointment(
+            engine,
+            provider_id=provider_id,
+            starts_at=start,
+            ends_at=start + HALF_HOUR,
+            patient_name=f"Paciente {number}",
+        )
+    expected = [f"Paciente {number}" for number in (1, 2, 3, 10, 11, 20)]
+    sort = {"sort_by": "patient_name"}
+
+    first = await _listed(api_client, "patient_name", **sort, limit=3)
+    second = await _listed(api_client, "patient_name", **sort, limit=3, offset=3)
+    descending = await _listed(api_client, "patient_name", **sort, sort_dir="desc")
+
+    assert first + second == expected
+    assert descending == expected[::-1]
+
+
+async def test_list_sorts_patients_ignoring_case_and_accents(
+    api_client: AsyncClient, engine: AsyncEngine, provider_id: UUID
+) -> None:
+    for position, name in enumerate(("Óscar Gil", "pablo Sanz", "Zoe Paz", "Nora Díaz")):
+        start = bogota(7, 8 + position)
+        await insert_appointment(
+            engine,
+            provider_id=provider_id,
+            starts_at=start,
+            ends_at=start + HALF_HOUR,
+            patient_name=name,
+        )
+
+    names = await _listed(api_client, "patient_name", sort_by="patient_name")
+
+    assert names == ["Nora Díaz", "Óscar Gil", "pablo Sanz", "Zoe Paz"]
+
+
+async def test_list_sorts_by_start_status_and_provider_name(
+    api_client: AsyncClient, engine: AsyncEngine, provider_id: UUID
+) -> None:
+    ids = await _seed(engine, provider_id)  # "Carlos Ruiz" sorts before "Laura Gómez"
+
+    latest_first = await _listed(api_client, "id", sort_dir="desc")
+    statuses = await _listed(api_client, "status", sort_by="status")
+    by_provider = await _listed(api_client, "provider_id", sort_by="provider_name")
+    by_provider_desc = await _listed(
+        api_client, "provider_id", sort_by="provider_name", sort_dir="desc"
+    )
+
+    assert latest_first[:3] == [str(ids[key]) for key in ("wed_8", "tue_9", "mon_11")]
+    assert statuses == [*["scheduled"] * 3, "confirmed", "completed", "cancelled"]
+    other = str(ids["other_provider"])
+    assert by_provider == [other, *[str(provider_id)] * 5]
+    assert by_provider_desc == [*[str(provider_id)] * 5, other]
+
+
 @pytest.mark.parametrize(
     ("params", "field"),
     [
@@ -205,6 +271,8 @@ async def test_list_paginates_with_limit_and_offset(
         ({"offset": -1}, "offset"),
         ({"limit": "ten"}, "limit"),
         ({"status": "pending"}, "status"),
+        ({"sort_by": "reason"}, "sort_by"),
+        ({"sort_dir": "up"}, "sort_dir"),
         ({"provider_id": "not-a-uuid"}, "provider_id"),
         ({"date_from": "2030-01-07T10:00:00"}, "date_from"),
         ({"date_to": "2030-01-07"}, "date_to"),

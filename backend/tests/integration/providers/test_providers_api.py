@@ -443,6 +443,38 @@ async def test_list_orders_by_name_ignoring_case_and_paginates(api_client: Async
     assert second.json()["total"] == 3
 
 
+async def test_list_sorts_by_every_column(api_client: AsyncClient) -> None:
+    rows: dict[str, dict[str, Any]] = {
+        # First block of each week: Monday 14:00, Friday 07:30, none and Monday 08:00.
+        "Consultorio 10": {"specialty": "Pediatría", "working_blocks": [FRIDAY, AFTERNOON]},
+        "Consultorio 2": {"specialty": "Cardiología", "working_blocks": [FRIDAY]},
+        "Consultorio 1": {"specialty": "Óptica", "timezone": "America/Lima", "working_blocks": []},
+        "Consultorio 20": {"specialty": "Medicina general", "working_blocks": [MORNING]},
+    }
+    for name, changes in rows.items():
+        await create_provider(api_client, full_name=name, **changes)
+    everyone = (await api_client.get(BASE)).json()["items"]
+    second = next(item for item in everyone if item["full_name"] == "Consultorio 2")
+    await api_client.patch(f"{BASE}/{second['id']}/status", json={"is_active": False})
+
+    async def numbers(sort_by: str, sort_dir: str) -> list[int]:
+        params = {"active_only": "false", "sort_by": sort_by, "sort_dir": sort_dir}
+        response = await api_client.get(BASE, params=params)
+        assert response.status_code == 200, response.text
+        return [int(item["full_name"].split()[1]) for item in response.json()["items"]]
+
+    assert await numbers("full_name", "asc") == [1, 2, 10, 20]
+    assert await numbers("full_name", "desc") == [20, 10, 2, 1]
+    assert await numbers("specialty", "asc") == [2, 20, 1, 10]
+    assert await numbers("specialty", "desc") == [10, 1, 20, 2]
+    assert await numbers("timezone", "desc") == [1, 2, 10, 20]
+    assert await numbers("status", "asc") == [1, 10, 20, 2]
+    assert await numbers("status", "desc") == [2, 1, 10, 20]
+    # Without a schedule, last in both directions.
+    assert await numbers("schedule", "asc") == [20, 10, 2, 1]
+    assert await numbers("schedule", "desc") == [2, 10, 20, 1]
+
+
 async def test_list_accepts_the_pagination_bounds(api_client: AsyncClient) -> None:
     await create_provider(api_client)
 
@@ -463,6 +495,8 @@ async def test_list_accepts_the_pagination_bounds(api_client: AsyncClient) -> No
         ({"limit": "many"}, "limit"),
         ({"offset": -1}, "offset"),
         ({"active_only": "perhaps"}, "active_only"),
+        ({"sort_by": "created_at"}, "sort_by"),
+        ({"sort_dir": "up"}, "sort_dir"),
     ],
 )
 async def test_list_rejects_invalid_query_params(

@@ -18,21 +18,26 @@ The exclusion constraint remains the guarantee (it also protects writers that by
 repository); the lock only makes concurrent losers fail without a deadlock.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, func, select, text
+from sqlalchemy import ARRAY, ColumnElement, Select, Uuid, case, func, literal, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contexts.scheduling.domain.entities import Appointment
 from app.contexts.scheduling.domain.exceptions import SlotOverlapError
+from app.contexts.scheduling.domain.repositories import AppointmentSortField
 from app.contexts.scheduling.domain.value_objects import AppointmentStatus
 from app.contexts.scheduling.infrastructure.mappers import to_domain, to_orm
 from app.contexts.scheduling.infrastructure.models import NO_OVERLAP_CONSTRAINT, AppointmentModel
+from app.shared.domain.sorting import SortDirection
+from app.shared.infrastructure.sorting import directed, natural_text
 
 _BLOCKING_STATUSES = tuple(status.value for status in AppointmentStatus if status.blocks_schedule)
+_STATUS_RANK = {status.value: rank for rank, status in enumerate(AppointmentStatus)}
 _OVERLAP_MESSAGE = "El profesional ya tiene una cita activa en ese horario."
 _LOCK_PROVIDER_AGENDA = text("SELECT pg_advisory_xact_lock(:key)")
 
@@ -96,6 +101,9 @@ class SqlAlchemyAppointmentRepository:
         status: AppointmentStatus | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
+        sort_by: AppointmentSortField = AppointmentSortField.STARTS_AT,
+        sort_dir: SortDirection = SortDirection.ASC,
+        provider_order: Sequence[UUID] = (),
         limit: int,
         offset: int,
     ) -> tuple[list[Appointment], int]:
@@ -112,8 +120,9 @@ class SqlAlchemyAppointmentRepository:
         total = await self._session.scalar(
             select(func.count()).select_from(AppointmentModel).where(*conditions)
         )
-        page = _ordered(select(AppointmentModel).where(*conditions)).limit(limit).offset(offset)
-        return await self._all(page), int(total or 0)
+        matches = select(AppointmentModel).where(*conditions)
+        page = _ordered(matches.order_by(directed(_sort_key(sort_by, provider_order), sort_dir)))
+        return await self._all(page.limit(limit).offset(offset)), int(total or 0)
 
     async def _all(self, statement: Select[AppointmentModel]) -> list[Appointment]:
         models = await self._session.scalars(statement)
@@ -136,5 +145,20 @@ class SqlAlchemyAppointmentRepository:
             raise
 
 
+def _sort_key(sort_by: AppointmentSortField, provider_order: Sequence[UUID]) -> ColumnElement[Any]:
+    match sort_by:
+        case AppointmentSortField.STARTS_AT:
+            return AppointmentModel.starts_at.expression
+        case AppointmentSortField.PATIENT_NAME:
+            return natural_text(AppointmentModel.patient_name)
+        case AppointmentSortField.PROVIDER_NAME:
+            return func.array_position(
+                literal(list(provider_order), ARRAY(Uuid())), AppointmentModel.provider_id
+            )
+        case AppointmentSortField.STATUS:
+            return case(_STATUS_RANK, value=AppointmentModel.status)
+
+
 def _ordered(statement: Select[AppointmentModel]) -> Select[AppointmentModel]:
+    """Order by start, then id; after any ordering the statement already has."""
     return statement.order_by(AppointmentModel.starts_at, AppointmentModel.id)

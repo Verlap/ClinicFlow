@@ -1,10 +1,15 @@
+import type { Sort } from '../../../shared/lib/sorting.ts';
+import { SortableColumnHeader } from '../../../shared/ui/ColumnHeader.tsx';
 import { StatusBadge } from '../../../shared/ui/StatusBadge.tsx';
-import type { Provider, WorkingBlock } from '../api.ts';
+import type { Provider, ProviderSortField, WorkingBlock } from '../api.ts';
 import { providerListMessages as messages, weekdayName } from '../messages.ts';
 
 interface ProviderTableProps {
   providers: readonly Provider[];
   caption: string;
+  /** Order of `providers`. The API sorts, so it covers every page, not just this one. */
+  sort: Sort<ProviderSortField>;
+  onSortChange: (sort: Sort<ProviderSortField>) => void;
 }
 
 /** Blocks ordered by day and start time, as the API returns them; sorted again to be safe. */
@@ -14,8 +19,6 @@ function sortedBlocks(blocks: readonly WorkingBlock[]): WorkingBlock[] {
   );
 }
 
-const headerClassName =
-  'border-b border-zinc-200 bg-zinc-50 px-4 py-2.5 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase';
 const cellClassName = 'border-b border-zinc-100 px-4 py-3 align-top';
 
 /**
@@ -23,28 +26,28 @@ const cellClassName = 'border-b border-zinc-100 px-4 py-3 align-top';
  * are secondary data in a smaller size. Each schedule line keeps its readable text
  * ("lunes 08:00–12:00 (30 min)") while day, hours and slot length get their own weight.
  */
-export function ProviderTable({ providers, caption }: ProviderTableProps) {
+export function ProviderTable({ providers, caption, sort, onSortChange }: ProviderTableProps) {
   return (
     <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white shadow-sm">
       <table className="w-full border-collapse text-slate-900">
         <caption className="px-4 pt-3 pb-2 text-left text-sm text-slate-500">{caption}</caption>
         <thead>
           <tr>
-            <th scope="col" className={headerClassName}>
+            <SortableColumnHeader field="full_name" sort={sort} onSortChange={onSortChange}>
               {messages.columns.name}
-            </th>
-            <th scope="col" className={headerClassName}>
+            </SortableColumnHeader>
+            <SortableColumnHeader field="specialty" sort={sort} onSortChange={onSortChange}>
               {messages.columns.specialty}
-            </th>
-            <th scope="col" className={headerClassName}>
+            </SortableColumnHeader>
+            <SortableColumnHeader field="timezone" sort={sort} onSortChange={onSortChange}>
               {messages.columns.timezone}
-            </th>
-            <th scope="col" className={headerClassName}>
+            </SortableColumnHeader>
+            <SortableColumnHeader field="schedule" sort={sort} onSortChange={onSortChange}>
               {messages.columns.schedule}
-            </th>
-            <th scope="col" className={headerClassName}>
+            </SortableColumnHeader>
+            <SortableColumnHeader field="status" sort={sort} onSortChange={onSortChange}>
               {messages.columns.status}
-            </th>
+            </SortableColumnHeader>
           </tr>
         </thead>
         <tbody>

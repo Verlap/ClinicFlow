@@ -11,28 +11,31 @@ import {
   type IsoDate,
 } from '../../../shared/lib/dates.ts';
 import { PAGE_SIZE, parsePage } from '../../../shared/lib/pagination.ts';
+import { readSort, sortedMessage, writeSort, type Sort } from '../../../shared/lib/sorting.ts';
 import { Alert } from '../../../shared/ui/Alert.tsx';
 import { Button } from '../../../shared/ui/Button.tsx';
 import { PageTitle } from '../../../shared/ui/PageTitle.tsx';
 import { Pagination } from '../../../shared/ui/Pagination.tsx';
 import { Spinner } from '../../../shared/ui/Spinner.tsx';
 import { useProviderOptions, type Provider } from '../../providers/api.ts';
-import { agendaMessages, isAppointmentStatus } from '../agendaMessages.ts';
-import { useAppointments, type AppointmentListParams } from '../api.ts';
+import { agendaMessages, isAppointmentStatus, sortLabels } from '../agendaMessages.ts';
+import { useAppointments, type AppointmentListParams, type AppointmentSortField } from '../api.ts';
 import { AppointmentFilters, type AgendaFilterValues } from '../components/AppointmentFilters.tsx';
 import { AppointmentTable } from '../components/AppointmentTable.tsx';
 import { appointmentTitles } from '../messages.ts';
 import { PlusIcon, RetryIcon } from '../../../shared/ui/icons.tsx';
 
 /**
- * Agenda: filters, table and pagination. Filters and page live in the query string
- * (`?status=confirmed&provider=<id>&from=2026-12-01&to=2026-12-31&page=2`; empty filters and
- * page 1 are left out), so the view can be reloaded and shared.
+ * Agenda: filters, sortable table and pagination. Filters, sort and page live in the query
+ * string (`?status=confirmed&provider=<id>&from=2026-12-01&to=2026-12-31&sort=status&page=2`;
+ * empty filters, the default sort and page 1 are left out), so the view can be reloaded and
+ * shared. Sorting goes back to page 1; filtering keeps the sort.
  *
  * Announcements:
  * - "Cargando citas..." (polite) when loading new results takes longer than 400 ms.
  * - The result count (polite) after every user action that changes the results: submitting or
  *   clearing filters, changing page, back/forward over those URLs, retrying after an error.
+ *   After sorting, the new order is announced instead: the count has not changed.
  *   It is not announced on the first load, where `RouteAnnouncer` already reads the page.
  * - Load failures (assertive), through `describeApiError`.
  */
@@ -41,9 +44,10 @@ export function AppointmentsListPage() {
   const resultsLabelId = useId();
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = readFilters(searchParams);
+  const sort = readSort(searchParams, SORT_FIELDS, DEFAULT_SORT_FIELD);
   const page = parsePage(searchParams.get('page'));
 
-  const appointments = useAppointments(toListParams(filters, page));
+  const appointments = useAppointments(toListParams(filters, sort, page));
   const providers = useProviderOptions();
   const providerList: readonly Provider[] = providers.data ?? [];
   const providersById = new Map(providerList.map((provider) => [provider.id, provider]));
@@ -59,6 +63,8 @@ export function AppointmentsListPage() {
   const [requestCount, setRequestCount] = useState(0);
   const announcementKey = `${searchParams.toString()}#${String(requestCount)}`;
   const lastAnnouncedKey = useRef(announcementKey);
+  const sortMessage = sortedMessage(sortLabels[sort.field], sort.direction);
+  const lastSortMessage = useRef(sortMessage);
   const total = appointments.data?.total;
   const hasFreshResults = appointments.isSuccess && !appointments.isPlaceholderData;
 
@@ -66,8 +72,10 @@ export function AppointmentsListPage() {
     if (lastAnnouncedKey.current === announcementKey) return;
     if (!hasFreshResults || total === undefined) return;
     lastAnnouncedKey.current = announcementKey;
-    announce(agendaMessages.resultCount(total));
-  }, [announcementKey, hasFreshResults, total, announce]);
+    const sortChanged = lastSortMessage.current !== sortMessage;
+    lastSortMessage.current = sortMessage;
+    announce(sortChanged ? sortMessage : agendaMessages.resultCount(total));
+  }, [announcementKey, hasFreshResults, total, sortMessage, announce]);
 
   const { error } = appointments;
   useEffect(() => {
@@ -76,9 +84,9 @@ export function AppointmentsListPage() {
     }
   }, [error, announce]);
 
-  function requestResults(values: AgendaFilterValues, nextPage: number) {
+  function requestResults(values: AgendaFilterValues, nextPage: number, nextSort = sort) {
     setRequestCount((count) => count + 1);
-    setSearchParams(toSearchParams(values, nextPage));
+    setSearchParams(toSearchParams(values, nextSort, nextPage));
   }
 
   return (
@@ -145,6 +153,10 @@ export function AppointmentsListPage() {
               appointments={appointments.data.items}
               total={appointments.data.total}
               providersById={providersById}
+              sort={sort}
+              onSortChange={(nextSort) => {
+                requestResults(filters, 1, nextSort);
+              }}
             />
           ))}
 
@@ -164,6 +176,9 @@ export function AppointmentsListPage() {
   );
 }
 
+const SORT_FIELDS = Object.keys(sortLabels) as AppointmentSortField[];
+const DEFAULT_SORT_FIELD = 'starts_at';
+
 const emptyFilters: AgendaFilterValues = { status: '', provider: '', from: '', to: '' };
 
 /** Applied filters from the query string; unknown statuses and invalid dates are ignored. */
@@ -181,12 +196,17 @@ function readDate(value: string | null): IsoDate {
   return value !== null && isIsoDate(value) ? value : '';
 }
 
-function toSearchParams(values: AgendaFilterValues, page: number): URLSearchParams {
+function toSearchParams(
+  values: AgendaFilterValues,
+  sort: Sort<AppointmentSortField>,
+  page: number,
+): URLSearchParams {
   const params = new URLSearchParams();
   if (values.status !== '') params.set('status', values.status);
   if (values.provider !== '') params.set('provider', values.provider);
   if (values.from !== '') params.set('from', values.from);
   if (values.to !== '') params.set('to', values.to);
+  writeSort(params, sort, DEFAULT_SORT_FIELD);
   if (page > 1) params.set('page', String(page));
   return params;
 }
@@ -195,9 +215,14 @@ function toSearchParams(values: AgendaFilterValues, page: number): URLSearchPara
  * API params. Calendar dates are read in the clinic's zone: "Desde" starts at its 00:00 and
  * "Hasta" is inclusive, so `date_to` is 00:00 of the following day (`[date_from, date_to)`).
  */
-function toListParams(filters: AgendaFilterValues, page: number): AppointmentListParams {
+function toListParams(
+  filters: AgendaFilterValues,
+  sort: Sort<AppointmentSortField>,
+  page: number,
+): AppointmentListParams {
   return {
     page,
+    sort,
     status: filters.status === '' ? undefined : filters.status,
     providerId: filters.provider === '' ? undefined : filters.provider,
     dateFrom: filters.from === '' ? undefined : startOfDayInZone(filters.from, CLINIC_TIMEZONE),
