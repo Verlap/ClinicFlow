@@ -8,6 +8,7 @@ Fuente única de verdad compartida por backend y frontend. Si cambia un endpoint
 - Fechas y horas: ISO 8601 **con zona horaria** (`2026-12-02T15:00:00Z` o `2026-12-02T10:00:00-05:00`). Las respuestas siempre en UTC (`Z`). Peticiones con fechas sin zona horaria → `422 validation_error`.
 - Fechas de calendario (`date`): `YYYY-MM-DD`. Horas de jornada (`time`): `HH:MM`.
 - Paginación: `limit` (1–100, por defecto 20) y `offset` (≥ 0, por defecto 0).
+- Orden de los listados: `sort_by` (columnas de cada endpoint) y `sort_dir` (`asc` por defecto, o `desc`). Se ordena antes de paginar. El texto se compara sin distinguir mayúsculas, con las reglas del español y con los números por su valor (`Paciente 2` antes que `Paciente 10`). Un valor no admitido → `422 validation_error`.
 
 ## Formato de error (todas las respuestas 4xx y 5xx)
 
@@ -63,9 +64,11 @@ Query opcional: `db=true`.
 ## Profesionales
 
 ### `GET /providers`
-Query: `specialty` (opcional, coincidencia exacta sin distinguir mayúsculas), `active_only` (bool, por defecto `true`), `limit`, `offset`.
+Query: `specialty` (opcional, coincidencia exacta sin distinguir mayúsculas), `active_only` (bool, por defecto `true`), `sort_by`, `sort_dir`, `limit`, `offset`.
 
-Orden: `full_name` ascendente sin distinguir mayúsculas y, en caso de empate, `id` ascendente, para que las páginas sean estables.
+`sort_by`: `full_name` (por defecto), `specialty`, `timezone`, `schedule` o `status`. Los empates se resuelven por `full_name` e `id` ascendentes, para que las páginas sean estables.
+- `schedule` compara el primer bloque de la semana (día y hora de inicio); los profesionales sin horario van al final en ambos sentidos.
+- `status` ascendente pone primero a los activos.
 
 `200`
 ```json
@@ -168,7 +171,9 @@ Idempotente: enviar el estado que el profesional ya tiene responde `200` sin cam
 `allowed_transitions` lo calcula el backend desde la máquina de estados, para que el frontend no duplique reglas.
 
 ### `GET /appointments`
-Query: `provider_id`, `status`, `date_from`, `date_to` (datetimes con zona horaria; filtra por `starts_at` en `[date_from, date_to)`), `limit`, `offset`. Orden: `starts_at` ascendente.
+Query: `provider_id`, `status`, `date_from`, `date_to` (datetimes con zona horaria; filtra por `starts_at` en `[date_from, date_to)`), `sort_by`, `sort_dir`, `limit`, `offset`.
+
+`sort_by`: `starts_at` (por defecto), `patient_name`, `provider_name` o `status`. Los empates se resuelven por `starts_at` e `id` ascendentes. `status` sigue el ciclo de vida: `scheduled`, `confirmed`, `completed`, `cancelled`, `no_show`.
 
 `200`
 ```json

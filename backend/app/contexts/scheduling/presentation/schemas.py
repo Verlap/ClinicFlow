@@ -24,12 +24,14 @@ from pydantic import (
 
 from app.contexts.scheduling.application.queries import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT
 from app.contexts.scheduling.domain.entities import MAX_REASON_LENGTH, Appointment
+from app.contexts.scheduling.domain.repositories import AppointmentSortField
 from app.contexts.scheduling.domain.value_objects import (
     PATIENT_EMAIL_MAX_LENGTH,
     PATIENT_NAME_MAX_LENGTH,
     PATIENT_NAME_MIN_LENGTH,
     AppointmentStatus,
 )
+from app.shared.domain.sorting import SortDirection
 
 ENDS_AFTER_STARTS_MESSAGE = "ends_at debe ser posterior a starts_at"
 DATE_TO_MESSAGE = "date_to no puede ser anterior a date_from"
@@ -149,6 +151,13 @@ class AppointmentListParams(BaseModel):
     date_to: AwareDatetime | None = Field(
         default=None,
         description="Fin (excluido) del rango sobre `starts_at`, con zona horaria.",
+    )
+    sort_by: AppointmentSortField = Field(
+        default=AppointmentSortField.STARTS_AT,
+        description="Columna de orden. `status` sigue el ciclo de vida de la cita.",
+    )
+    sort_dir: SortDirection = Field(
+        default=SortDirection.ASC, description="Sentido del orden: `asc` o `desc`."
     )
     limit: int = Field(
         default=DEFAULT_PAGE_LIMIT,

@@ -1,4 +1,4 @@
-import type { AppointmentStatus, StatusChangeTarget } from './api.ts';
+import type { AppointmentSortField, AppointmentStatus, StatusChangeTarget } from './api.ts';
 import { statusLabels } from './messages.ts';
 
 /**
@@ -57,6 +57,14 @@ export const tableMessages = {
   viewLinkLabel: (patientName: string, dateTime: string): string =>
     `Ver cita de ${patientName}, ${dateTime}`,
 } as const;
+
+/** Column name of each order, for the announcement after sorting. */
+export const sortLabels: Record<AppointmentSortField, string> = {
+  starts_at: tableMessages.columns.dateTime,
+  patient_name: tableMessages.columns.patient,
+  provider_name: tableMessages.columns.provider,
+  status: tableMessages.columns.status,
+};
 
 export const detailMessages = {
   loading: 'Cargando cita...',

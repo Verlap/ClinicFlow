@@ -2,12 +2,14 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { apiFetch } from '../../shared/api/client.ts';
 import type { components } from '../../shared/api/schema';
 import { PAGE_SIZE, pageToOffset } from '../../shared/lib/pagination.ts';
+import type { Sort } from '../../shared/lib/sorting.ts';
 import { invalidateAvailability } from '../providers/api.ts';
 
 /** Public API of the appointments module: types, query keys and TanStack Query hooks. */
 export type Appointment = components['schemas']['AppointmentResponse'];
 export type AppointmentPage = components['schemas']['AppointmentListResponse'];
 export type AppointmentStatus = components['schemas']['AppointmentStatus'];
+export type AppointmentSortField = components['schemas']['AppointmentSortField'];
 export type CreateAppointmentRequest = components['schemas']['AppointmentCreate'];
 export type RescheduleRequest = components['schemas']['AppointmentReschedule'];
 export type StatusChangeTarget = components['schemas']['AppointmentStatusUpdate']['status'];
@@ -15,6 +17,7 @@ export type StatusChangeTarget = components['schemas']['AppointmentStatusUpdate'
 /** Filters of the agenda. Dates are UTC ISO instants (`startOfDayInZone`). */
 export interface AppointmentListParams {
   page: number;
+  sort: Sort<AppointmentSortField>;
   status?: AppointmentStatus | undefined;
   providerId?: string | undefined;
   dateFrom?: string | undefined;
@@ -41,6 +44,8 @@ export function useAppointments(params: AppointmentListParams) {
           provider_id: params.providerId,
           date_from: params.dateFrom,
           date_to: params.dateTo,
+          sort_by: params.sort.field,
+          sort_dir: params.sort.direction,
         },
       }),
     // Keep the previous page on screen while filters or pages load (no layout jump).

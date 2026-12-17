@@ -33,7 +33,7 @@ export interface paths {
     };
     /**
      * Listar profesionales
-     * @description Devuelve una página de profesionales ordenada por `full_name` (sin distinguir mayúsculas) y luego por `id`, de modo que las páginas son estables. `specialty` filtra por coincidencia exacta sin distinguir mayúsculas; por defecto solo se listan profesionales activos. `total` cuenta todas las coincidencias.
+     * @description Devuelve una página de profesionales ordenada por `sort_by` en el sentido `sort_dir` (por defecto, `full_name` ascendente) y luego por nombre e `id`, de modo que las páginas son estables. El texto se ordena sin distinguir mayúsculas y con los números por su valor (2 antes que 10). `specialty` filtra por coincidencia exacta sin distinguir mayúsculas; por defecto solo se listan profesionales activos. `total` cuenta todas las coincidencias.
      */
     get: operations['list_providers_api_v1_providers_get'];
     put?: never;
@@ -137,7 +137,7 @@ export interface paths {
     };
     /**
      * Listar citas
-     * @description Devuelve una página de citas ordenadas por `starts_at` ascendente (desempate por `id`). Filtros opcionales: `provider_id`, `status` y el rango `[date_from, date_to)` sobre `starts_at` (fechas con zona horaria). `total` cuenta todas las citas que cumplen los filtros, sin importar `limit` y `offset`. Parámetros inválidos (por ejemplo `limit` fuera de 1-100 o fechas sin zona horaria) responden `422 validation_error`.
+     * @description Devuelve una página de citas ordenadas por `sort_by` en el sentido `sort_dir` (por defecto, `starts_at` ascendente; desempate por `starts_at` e `id`). Los nombres se ordenan sin distinguir mayúsculas y con los números por su valor (2 antes que 10). Filtros opcionales: `provider_id`, `status` y el rango `[date_from, date_to)` sobre `starts_at` (fechas con zona horaria). `total` cuenta todas las citas que cumplen los filtros, sin importar `limit` y `offset`. Parámetros inválidos (por ejemplo `limit` fuera de 1-100 o fechas sin zona horaria) responden `422 validation_error`.
      */
     get: operations['list_appointments_api_v1_appointments_get'];
     put?: never;
@@ -392,6 +392,12 @@ export interface components {
       updated_at: string;
     };
     /**
+     * AppointmentSortField
+     * @description Orderings a list of appointments supports.
+     * @enum {string}
+     */
+    AppointmentSortField: 'starts_at' | 'patient_name' | 'provider_name' | 'status';
+    /**
      * AppointmentStatus
      * @enum {string}
      */
@@ -609,6 +615,12 @@ export interface components {
       created_at: string;
     };
     /**
+     * ProviderSortField
+     * @description Orderings a list of providers supports.
+     * @enum {string}
+     */
+    ProviderSortField: 'full_name' | 'specialty' | 'timezone' | 'schedule' | 'status';
+    /**
      * RegisterProviderRequest
      * @description Body of ``POST /providers``.
      * @example {
@@ -681,6 +693,11 @@ export interface components {
        */
       working_blocks: components['schemas']['WorkingBlockSchema'][];
     };
+    /**
+     * SortDirection
+     * @enum {string}
+     */
+    SortDirection: 'asc' | 'desc';
     /**
      * TimeSlotResponse
      * @description A free slot ``[starts_at, ends_at)`` in UTC.
@@ -806,6 +823,10 @@ export interface operations {
         specialty?: string | null;
         /** @description Si es `true`, solo profesionales activos. */
         active_only?: boolean;
+        /** @description Columna de orden. `schedule` compara el primer bloque de la semana (sin horario, siempre al final); `status` ascendente pone primero a los activos. */
+        sort_by?: components['schemas']['ProviderSortField'];
+        /** @description Sentido del orden: `asc` o `desc`. */
+        sort_dir?: components['schemas']['SortDirection'];
         /** @description Tamaño de página (1-100). */
         limit?: number;
         /** @description Elementos a saltar (0 o más). */
@@ -1056,6 +1077,10 @@ export interface operations {
         date_from?: string | null;
         /** @description Fin (excluido) del rango sobre `starts_at`, con zona horaria. */
         date_to?: string | null;
+        /** @description Columna de orden. `status` sigue el ciclo de vida de la cita. */
+        sort_by?: components['schemas']['AppointmentSortField'];
+        /** @description Sentido del orden: `asc` o `desc`. */
+        sort_dir?: components['schemas']['SortDirection'];
         /** @description Tamaño de la página (1 a 100). */
         limit?: number;
         /** @description Citas a omitir antes de la página. */

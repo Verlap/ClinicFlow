@@ -5,7 +5,9 @@ from datetime import datetime
 from uuid import UUID
 
 from app.contexts.scheduling.domain.entities import Appointment
+from app.contexts.scheduling.domain.repositories import AppointmentSortField
 from app.contexts.scheduling.domain.value_objects import AppointmentStatus
+from app.shared.domain.sorting import SortDirection
 
 DEFAULT_PAGE_LIMIT = 20
 MAX_PAGE_LIMIT = 100
@@ -24,6 +26,8 @@ class ListAppointmentsQuery:
     status: AppointmentStatus | None = None
     date_from: datetime | None = None
     date_to: datetime | None = None
+    sort_by: AppointmentSortField = AppointmentSortField.STARTS_AT
+    sort_dir: SortDirection = SortDirection.ASC
     limit: int = DEFAULT_PAGE_LIMIT
     offset: int = 0
 

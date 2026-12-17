@@ -150,6 +150,38 @@ describe('ProvidersListPage', () => {
     expect(screen.getByText('Página 1 de 2')).toBeInTheDocument();
   });
 
+  it('sorts by the chosen column, keeps it in the URL and announces it', async () => {
+    const { user, router, container } = renderApp('/providers?inactive=1');
+    await screen.findByRole('cell', { name: 'Marta Ruiz' });
+    const names = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((tableRow) => within(tableRow).getAllByRole('cell')[0]?.textContent);
+    const header = (name: string) => screen.getByRole('columnheader', { name });
+    expect(header('Nombre')).toHaveAttribute('aria-sort', 'ascending');
+
+    await user.click(screen.getByRole('button', { name: 'Especialidad' }));
+
+    expect(router.state.location.search).toBe('?inactive=1&sort=specialty');
+    await waitFor(() => {
+      expect(names()).toEqual(['Marta Ruiz', 'Laura Gómez', 'Andrés Rojas']);
+    });
+    expect(header('Especialidad')).toHaveAttribute('aria-sort', 'ascending');
+    await waitFor(() => {
+      expect(liveRegions().polite).toHaveTextContent('Ordenado por Especialidad, ascendente');
+    });
+
+    // Already cached: no loading, but the order is still announced.
+    await user.click(screen.getByRole('button', { name: 'Nombre' }));
+    expect(router.state.location.search).toBe('?inactive=1');
+    expect(names()).toEqual(['Andrés Rojas', 'Laura Gómez', 'Marta Ruiz']);
+    await waitFor(() => {
+      expect(liveRegions().polite).toHaveTextContent('Ordenado por Nombre, ascendente');
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
   it('shows an empty state', async () => {
     db.providers = [];
     renderApp('/providers');

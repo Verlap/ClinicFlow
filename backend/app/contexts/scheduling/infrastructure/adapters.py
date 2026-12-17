@@ -13,17 +13,19 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contexts.providers.application.queries import GetProviderQuery
-from app.contexts.providers.application.use_cases import GetProvider
+from app.contexts.providers.application.use_cases import GetProvider, ListProviderIdsByName
 from app.contexts.providers.infrastructure.repositories import SqlAlchemyProviderRepository
 from app.contexts.scheduling.application.ports import ProviderSnapshot, WorkingWindow
 from app.shared.domain.exceptions import EntityNotFoundError
 
 
 class ProvidersProviderGateway:
-    """Reads a provider through ``providers``' ``GetProvider`` within the request's session."""
+    """Reads providers through ``providers``' use cases within the request's session."""
 
     def __init__(self, session: AsyncSession) -> None:
-        self._get_provider = GetProvider(SqlAlchemyProviderRepository(session))
+        repository = SqlAlchemyProviderRepository(session)
+        self._get_provider = GetProvider(repository)
+        self._list_ids_by_name = ListProviderIdsByName(repository)
 
     async def get_snapshot(self, provider_id: UUID) -> ProviderSnapshot | None:
         try:
@@ -42,3 +44,6 @@ class ProvidersProviderGateway:
                 for block in provider.working_blocks
             ),
         )
+
+    async def list_ids_by_name(self) -> tuple[UUID, ...]:
+        return await self._list_ids_by_name.execute()
