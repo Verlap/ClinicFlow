@@ -12,7 +12,9 @@ from app.contexts.scheduling.application.queries import (
 )
 from app.contexts.scheduling.application.use_cases import ListAppointments, ListBusySlots
 from app.contexts.scheduling.domain.entities import Appointment
+from app.contexts.scheduling.domain.repositories import AppointmentSortField
 from app.contexts.scheduling.domain.value_objects import AppointmentStatus
+from app.shared.domain.sorting import SortDirection
 from tests.unit.scheduling.builders import (
     OTHER_PROVIDER_ID,
     PROVIDER_ID,
@@ -20,7 +22,7 @@ from tests.unit.scheduling.builders import (
     make_appointment,
     utc,
 )
-from tests.unit.scheduling.fakes import InMemoryAppointmentRepository
+from tests.unit.scheduling.fakes import FakeProviderGateway, InMemoryAppointmentRepository
 
 S = AppointmentStatus
 
@@ -51,7 +53,9 @@ def ids(items: tuple[Appointment, ...] | list[Appointment]) -> list[object]:
 async def test_lists_everything_ordered_by_start_with_default_pagination(
     repository: InMemoryAppointmentRepository, seeded: list[Appointment]
 ) -> None:
-    page = await ListAppointments(repository=repository).execute(ListAppointmentsQuery())
+    page = await ListAppointments(repository=repository, providers=FakeProviderGateway()).execute(
+        ListAppointmentsQuery()
+    )
     assert ids(page.items) == ids(seeded)
     assert page.total == 7
     assert (page.limit, page.offset) == (DEFAULT_PAGE_LIMIT, 0) == (20, 0)
@@ -60,7 +64,7 @@ async def test_lists_everything_ordered_by_start_with_default_pagination(
 async def test_filters_by_provider(
     repository: InMemoryAppointmentRepository, seeded: list[Appointment]
 ) -> None:
-    page = await ListAppointments(repository=repository).execute(
+    page = await ListAppointments(repository=repository, providers=FakeProviderGateway()).execute(
         ListAppointmentsQuery(provider_id=OTHER_PROVIDER_ID)
     )
     assert [item.provider_id for item in page.items] == [OTHER_PROVIDER_ID]
@@ -76,7 +80,7 @@ async def test_filters_by_status(
     status: AppointmentStatus,
     expected: int,
 ) -> None:
-    page = await ListAppointments(repository=repository).execute(
+    page = await ListAppointments(repository=repository, providers=FakeProviderGateway()).execute(
         ListAppointmentsQuery(status=status)
     )
     assert {item.status for item in page.items} == {status}
@@ -87,7 +91,7 @@ async def test_date_range_is_half_open_on_starts_at(
     repository: InMemoryAppointmentRepository, seeded: list[Appointment]
 ) -> None:
     # [Mon 14:00Z, Mon 15:30Z): includes 14:00Z and 15:00Z, excludes 15:30Z.
-    page = await ListAppointments(repository=repository).execute(
+    page = await ListAppointments(repository=repository, providers=FakeProviderGateway()).execute(
         ListAppointmentsQuery(date_from=utc(7, 14), date_to=utc(7, 15, 30))
     )
     assert [item.time_slot.starts_at for item in page.items] == [utc(7, 14), utc(7, 15)]
@@ -97,7 +101,7 @@ async def test_date_filters_are_normalized_to_utc(
     repository: InMemoryAppointmentRepository, seeded: list[Appointment]
 ) -> None:
     # Monday 00:00-24:00 in Bogota.
-    page = await ListAppointments(repository=repository).execute(
+    page = await ListAppointments(repository=repository, providers=FakeProviderGateway()).execute(
         ListAppointmentsQuery(provider_id=PROVIDER_ID, date_from=bogota(7, 0), date_to=bogota(8, 0))
     )
     assert page.total == 4
@@ -107,7 +111,7 @@ async def test_date_filters_are_normalized_to_utc(
 async def test_open_ended_date_filters(
     repository: InMemoryAppointmentRepository, seeded: list[Appointment]
 ) -> None:
-    use_case = ListAppointments(repository=repository)
+    use_case = ListAppointments(repository=repository, providers=FakeProviderGateway())
     since_tuesday = await use_case.execute(ListAppointmentsQuery(date_from=utc(8, 0)))
     before_tuesday = await use_case.execute(ListAppointmentsQuery(date_to=utc(8, 0)))
     assert since_tuesday.total == 2
@@ -117,7 +121,7 @@ async def test_open_ended_date_filters(
 async def test_combined_filters(
     repository: InMemoryAppointmentRepository, seeded: list[Appointment]
 ) -> None:
-    page = await ListAppointments(repository=repository).execute(
+    page = await ListAppointments(repository=repository, providers=FakeProviderGateway()).execute(
         ListAppointmentsQuery(
             provider_id=PROVIDER_ID, status=S.CONFIRMED, date_from=utc(7, 0), date_to=utc(8, 0)
         )
@@ -128,7 +132,7 @@ async def test_combined_filters(
 async def test_pagination_returns_a_window_and_the_full_total(
     repository: InMemoryAppointmentRepository, seeded: list[Appointment]
 ) -> None:
-    use_case = ListAppointments(repository=repository)
+    use_case = ListAppointments(repository=repository, providers=FakeProviderGateway())
     first = await use_case.execute(ListAppointmentsQuery(limit=3, offset=0))
     second = await use_case.execute(ListAppointmentsQuery(limit=3, offset=3))
     last = await use_case.execute(ListAppointmentsQuery(limit=3, offset=6))
@@ -141,7 +145,9 @@ async def test_pagination_returns_a_window_and_the_full_total(
 
 
 async def test_empty_repository(repository: InMemoryAppointmentRepository) -> None:
-    page = await ListAppointments(repository=repository).execute(ListAppointmentsQuery())
+    page = await ListAppointments(repository=repository, providers=FakeProviderGateway()).execute(
+        ListAppointmentsQuery()
+    )
     assert (page.items, page.total) == ((), 0)
 
 
@@ -150,7 +156,9 @@ async def test_limit_boundaries_are_accepted(
     repository: InMemoryAppointmentRepository, seeded: list[Appointment], limit: int
 ) -> None:
     assert MAX_PAGE_LIMIT == 100
-    page = await ListAppointments(repository=repository).execute(ListAppointmentsQuery(limit=limit))
+    page = await ListAppointments(repository=repository, providers=FakeProviderGateway()).execute(
+        ListAppointmentsQuery(limit=limit)
+    )
     assert len(page.items) == min(limit, 7)
 
 
@@ -167,7 +175,7 @@ async def test_invalid_pagination_is_rejected(
     repository: InMemoryAppointmentRepository, limit: int, offset: int, fragment: str
 ) -> None:
     with pytest.raises(InvalidQueryError, match=fragment) as exc_info:
-        await ListAppointments(repository=repository).execute(
+        await ListAppointments(repository=repository, providers=FakeProviderGateway()).execute(
             ListAppointmentsQuery(limit=limit, offset=offset)
         )
     assert exc_info.value.code == "validation_error"
@@ -188,7 +196,7 @@ async def test_invalid_date_filters_are_rejected(
     fragment: str,
 ) -> None:
     with pytest.raises(InvalidQueryError, match=fragment):
-        await ListAppointments(repository=repository).execute(
+        await ListAppointments(repository=repository, providers=FakeProviderGateway()).execute(
             ListAppointmentsQuery(date_from=date_from, date_to=date_to)
         )
 
@@ -196,10 +204,51 @@ async def test_invalid_date_filters_are_rejected(
 async def test_equal_date_bounds_give_an_empty_page(
     repository: InMemoryAppointmentRepository, seeded: list[Appointment]
 ) -> None:
-    page = await ListAppointments(repository=repository).execute(
+    page = await ListAppointments(repository=repository, providers=FakeProviderGateway()).execute(
         ListAppointmentsQuery(date_from=utc(7, 15), date_to=utc(7, 15))
     )
     assert page.total == 0
+
+
+async def test_sorts_patients_with_numbers_by_value_in_both_directions(
+    repository: InMemoryAppointmentRepository,
+) -> None:
+    for number in (10, 2, 20, 1, 11):
+        repository.seed(make_appointment(patient_name=f"Paciente {number}"))
+    use_case = ListAppointments(repository=repository, providers=FakeProviderGateway())
+
+    async def names(direction: SortDirection) -> list[str]:
+        page = await use_case.execute(
+            ListAppointmentsQuery(sort_by=AppointmentSortField.PATIENT_NAME, sort_dir=direction)
+        )
+        return [item.patient.name for item in page.items]
+
+    expected = [f"Paciente {number}" for number in (1, 2, 10, 11, 20)]
+    assert await names(SortDirection.ASC) == expected
+    assert await names(SortDirection.DESC) == expected[::-1]
+
+
+async def test_sorts_by_provider_with_the_order_the_gateway_gives(
+    repository: InMemoryAppointmentRepository, seeded: list[Appointment]
+) -> None:
+    gateway = FakeProviderGateway(ids_by_name=(OTHER_PROVIDER_ID, PROVIDER_ID))
+    page = await ListAppointments(repository=repository, providers=gateway).execute(
+        ListAppointmentsQuery(sort_by=AppointmentSortField.PROVIDER_NAME)
+    )
+    own = [row for row in seeded if row.provider_id == PROVIDER_ID]
+    assert page.items[0].provider_id == OTHER_PROVIDER_ID
+    assert ids(page.items)[1:] == ids(own)  # ties by start
+    assert gateway.name_lookups == 1
+
+
+async def test_provider_names_are_not_requested_for_other_orders(
+    repository: InMemoryAppointmentRepository,
+) -> None:
+    gateway = FakeProviderGateway()
+    use_case = ListAppointments(repository=repository, providers=gateway)
+    for field in set(AppointmentSortField) - {AppointmentSortField.PROVIDER_NAME}:
+        await use_case.execute(ListAppointmentsQuery(sort_by=field))
+    assert gateway.name_lookups == 0
 
 
 # --- ListBusySlots ------------------------------------------------------------------------

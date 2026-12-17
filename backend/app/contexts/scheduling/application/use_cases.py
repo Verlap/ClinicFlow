@@ -32,7 +32,7 @@ from app.contexts.scheduling.domain.exceptions import (
     ProviderUnavailableError,
     SlotOverlapError,
 )
-from app.contexts.scheduling.domain.repositories import AppointmentRepository
+from app.contexts.scheduling.domain.repositories import AppointmentRepository, AppointmentSortField
 from app.contexts.scheduling.domain.value_objects import PatientContact, TimeSlot, is_aware
 from app.shared.application.unit_of_work import UnitOfWork
 from app.shared.domain.clock import Clock
@@ -184,8 +184,9 @@ class GetAppointment:
 
 
 class ListAppointments:
-    def __init__(self, *, repository: AppointmentRepository) -> None:
+    def __init__(self, *, repository: AppointmentRepository, providers: ProviderGateway) -> None:
         self._repository = repository
+        self._providers = providers
 
     async def execute(self, query: ListAppointmentsQuery) -> AppointmentPage:
         if not 1 <= query.limit <= MAX_PAGE_LIMIT:
@@ -197,11 +198,20 @@ class ListAppointments:
         if date_from is not None and date_to is not None and date_from > date_to:
             raise InvalidQueryError("'date_from' no puede ser posterior a 'date_to'.")
 
+        # Provider names live in another context: only their order crosses the boundary.
+        provider_order = (
+            await self._providers.list_ids_by_name()
+            if query.sort_by is AppointmentSortField.PROVIDER_NAME
+            else ()
+        )
         items, total = await self._repository.search(
             provider_id=query.provider_id,
             status=query.status,
             date_from=date_from,
             date_to=date_to,
+            sort_by=query.sort_by,
+            sort_dir=query.sort_dir,
+            provider_order=provider_order,
             limit=query.limit,
             offset=query.offset,
         )

@@ -1,4 +1,5 @@
 import { WEEKDAY_NAMES } from '../../shared/lib/dates.ts';
+import type { ProviderSortField } from './api.ts';
 
 /** User-facing strings of the providers module, shared by components, router and tests. */
 export const providerTitles = {
@@ -37,6 +38,15 @@ export const providerListMessages = {
   retry: 'Reintentar',
   pagination: 'Paginación de profesionales',
 } as const;
+
+/** Column name of each order, for the announcement after sorting. */
+export const providerSortLabels: Record<ProviderSortField, string> = {
+  full_name: providerListMessages.columns.name,
+  specialty: providerListMessages.columns.specialty,
+  timezone: providerListMessages.columns.timezone,
+  schedule: providerListMessages.columns.schedule,
+  status: providerListMessages.columns.status,
+};
 
 /** Texts of the registration form (`/providers/new`). */
 export const providerFormMessages = {

@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { apiFetch } from '../../shared/api/client.ts';
 import type { components } from '../../shared/api/schema';
 import { PAGE_SIZE, pageToOffset } from '../../shared/lib/pagination.ts';
+import type { Sort } from '../../shared/lib/sorting.ts';
 import type { IsoDate } from '../../shared/lib/dates.ts';
 
 /**
@@ -9,6 +10,7 @@ import type { IsoDate } from '../../shared/lib/dates.ts';
  * modules (appointments) import from this file only.
  */
 export type Provider = components['schemas']['ProviderResponse'];
+export type ProviderSortField = components['schemas']['ProviderSortField'];
 export type ProviderPage = components['schemas']['ProviderPageResponse'];
 export type WorkingBlock = components['schemas']['WorkingBlockSchema'];
 export type RegisterProviderRequest = components['schemas']['RegisterProviderRequest'];
@@ -17,6 +19,7 @@ export type TimeSlot = components['schemas']['TimeSlotResponse'];
 
 export interface ProviderListParams {
   page: number;
+  sort: Sort<ProviderSortField>;
   activeOnly?: boolean;
   specialty?: string | undefined;
 }
@@ -46,6 +49,8 @@ export function useProviders(params: ProviderListParams) {
           offset: pageToOffset(params.page),
           active_only: params.activeOnly ?? true,
           specialty: params.specialty,
+          sort_by: params.sort.field,
+          sort_dir: params.sort.direction,
         },
       }),
     placeholderData: keepPreviousData,

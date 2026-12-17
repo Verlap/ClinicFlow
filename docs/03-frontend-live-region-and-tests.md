@@ -32,8 +32,8 @@ src/
 │   │   ├── useSlowServerNotice.ts
 │   │   ├── SlowServerNotice.tsx
 │   │   └── messages.ts
-│   ├── ui/                      # Button, TextField (también date/time), SelectField, TextAreaField, StatusBadge, Alert, Spinner, Pagination, PageTitle
-│   └── lib/                     # dates.ts (Intl, zona del profesional), pagination.ts, forms.ts (errores de RHF y 422)
+│   ├── ui/                      # Button, TextField (también date/time), SelectField, TextAreaField, StatusBadge, Alert, Spinner, Pagination, ColumnHeader, PageTitle
+│   └── lib/                     # dates.ts (Intl, zona del profesional), pagination.ts, sorting.ts, forms.ts (errores de RHF y 422)
 ├── modules/
 │   ├── appointments/
 │   │   ├── api.ts               # funciones y hooks de TanStack Query
@@ -182,6 +182,7 @@ En errores `409` del flujo de creación, además de anunciar, se refrescan los h
 - Contraste mínimo WCAG 2.2 AA. El estado de una cita no se comunica solo por color (`StatusBadge` incluye texto).
 - Respetar `prefers-reduced-motion`.
 - Tablas con `<caption>` y `<th scope>`; acciones por fila con nombres accesibles únicos ("Ver cita de Ana Pérez, 2 de diciembre 10:00").
+- Columnas ordenables con `SortableColumnHeader` (`shared/ui/ColumnHeader.tsx`): un `<button>` dentro del `<th>` y `aria-sort` solo en la columna activa. Ordena la API, no el navegador, porque los listados están paginados. El orden vive en la query string (`?sort=patient_name&dir=desc`), vuelve a la página 1 y se anuncia con los nuevos resultados ("Ordenado por Paciente, ascendente").
 - Estilos: Tailwind CSS v4 con `@tailwindcss/vite` (ver [`docs/adr/0001-estilos-con-tailwind.md`](adr/0001-estilos-con-tailwind.md)). Sin librerías de componentes que oculten la semántica; las clases repetidas se encapsulan en componentes de `shared/ui/`, no con `@apply`.
 
 ## Cliente HTTP y estado de servidor

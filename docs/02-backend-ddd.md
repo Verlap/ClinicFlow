@@ -37,6 +37,7 @@ app/contexts/<contexto>/
 ## Comunicación entre contextos
 
 - `scheduling` necesita saber si un profesional existe, está activo, su zona horaria y sus bloques de trabajo. Lo pide mediante el puerto `ProviderGateway` definido en `scheduling/application/ports.py`, que devuelve un `ProviderSnapshot` (dataclass propia de `scheduling`).
+- Para ordenar las citas por nombre del profesional, `scheduling` pide a ese mismo puerto los IDs ya ordenados por nombre (`list_ids_by_name`) y ordena por la posición del `provider_id` en esa lista. Así no hace `JOIN` con la tabla `providers`.
 - `providers` necesita las franjas ocupadas para calcular disponibilidad. Lo pide mediante el puerto `BusySlotsReader` definido en `providers/application/ports.py`.
 - Las implementaciones viven en `infrastructure/adapters.py` de cada contexto y llaman a los **casos de uso/consultas de aplicación** del otro contexto, nunca a sus modelos ORM ni a sus tablas directamente.
 - Las únicas referencias cruzadas en la base de datos son claves foráneas por ID.
@@ -116,7 +117,7 @@ La generación de slots es una función pura en `providers/domain/availability.p
 | `RescheduleAppointment` | Obtener cita (404) → nuevo `TimeSlot` → `appointment.ensure_can_reschedule` (reglas 3 y 9, sin modificar) → reglas 4–6 con el snapshot → solapamiento excluyendo su id (regla 7) → `appointment.reschedule` → `repo.update` → `uow.commit()`. Todas las reglas se comprueban **antes** de modificar la cita: si alguna falla, la cita queda igual y no se hace commit. |
 | `ChangeAppointmentStatus` | Obtener cita (404) → `appointment.change_status` → `repo.update` → `uow.commit()`. |
 | `GetAppointment` | Obtener por id (404). |
-| `ListAppointments` | Filtros `provider_id`, `status`, `date_from`, `date_to`, `limit` (1–100), `offset`; orden por `starts_at` ascendente (desempate por `id`). Parámetros inválidos → `InvalidQueryError` (`validation_error`, 422), error de aplicación que respalda la validación de Pydantic. |
+| `ListAppointments` | Filtros `provider_id`, `status`, `date_from`, `date_to`, `limit` (1–100), `offset`; orden `sort_by`/`sort_dir`, por defecto `starts_at` ascendente (desempate por `starts_at` e `id`). Parámetros inválidos → `InvalidQueryError` (`validation_error`, 422), error de aplicación que respalda la validación de Pydantic. |
 | `ListBusySlots` | Consulta usada por el adaptador `BusySlotsReader` de `providers`. Devuelve `BusySlot` (DTO de aplicación con `starts_at`/`ends_at` en UTC), no el value object `TimeSlot`. |
 
 Los repositorios de ambos contextos exponen la búsqueda paginada como `search(...)`, no `list(...)`: dentro de un `Protocol`, un método llamado `list` oculta el tipo `list[...]` en las anotaciones. Devuelve `(items, total)`, donde el total ignora `limit` y `offset`.
@@ -166,6 +167,7 @@ Detalles de la implementación (`scheduling/infrastructure/repositories.py`):
 - `alembic/env.py` importa los `models.py` de todos los contextos para que `--autogenerate` los vea, y lee la URL desde `Settings`. Alembic corre en modo async con el mismo driver asyncpg.
 - Convención de nombres de restricciones en `Base.metadata` (`ix_`, `uq_`, `ck_`, `fk_`, `pk_`) para migraciones estables. En los modelos los `CHECK` llevan nombres cortos (`name="weekday_range"` produce `ck_provider_working_blocks_weekday_range`); en las migraciones el nombre completo va dentro de `op.f()`, porque Alembic aplica la convención también a sus operaciones.
 - La migración inicial `0001_initial_schema` se escribió a mano con el esquema completo de los dos contextos. `alembic check` verifica en local que los modelos coinciden con ella.
+- Los listados ordenan el texto con la intercalación ICU `natural_es` (`es-u-kn-true`, migración `0002_natural_sort_collation`), que compara los números por su valor: 1, 2, 10 y no 1, 10, 2. Se aplica en el `ORDER BY` con `natural_text` (`shared/infrastructure/sorting.py`); las columnas conservan la suya.
 - Las tres tablas tienen RLS activado sin políticas: el backend se conecta como dueño de las tablas (RLS no lo afecta) y la API automática de Supabase no puede leerlas ni escribirlas.
 
 ## Presentación (FastAPI + Pydantic v2)

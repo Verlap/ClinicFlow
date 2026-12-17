@@ -1,13 +1,16 @@
 """Test doubles for the ``scheduling`` context (no database, no network)."""
 
 import copy
+from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
 from app.contexts.scheduling.application.ports import ProviderGateway, ProviderSnapshot
 from app.contexts.scheduling.domain.entities import Appointment
-from app.contexts.scheduling.domain.repositories import AppointmentRepository
+from app.contexts.scheduling.domain.repositories import AppointmentRepository, AppointmentSortField
 from app.contexts.scheduling.domain.value_objects import AppointmentStatus
+from app.shared.domain.sorting import SortDirection
+from tests.unit.fakes import natural_key, sort_rows
 
 
 class InMemoryAppointmentRepository:
@@ -77,6 +80,9 @@ class InMemoryAppointmentRepository:
         status: AppointmentStatus | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
+        sort_by: AppointmentSortField = AppointmentSortField.STARTS_AT,
+        sort_dir: SortDirection = SortDirection.ASC,
+        provider_order: Sequence[UUID] = (),
         limit: int,
         offset: int,
     ) -> tuple[list[Appointment], int]:
@@ -88,7 +94,20 @@ class InMemoryAppointmentRepository:
             and (date_from is None or row.time_slot.starts_at >= date_from)
             and (date_to is None or row.time_slot.starts_at < date_to)
         ]
-        ordered = _ordered(matches)
+
+        def sort_value(row: Appointment) -> object:
+            match sort_by:
+                case AppointmentSortField.STARTS_AT:
+                    return row.time_slot.starts_at
+                case AppointmentSortField.PATIENT_NAME:
+                    return natural_key(row.patient.name)
+                case AppointmentSortField.PROVIDER_NAME:
+                    known = row.provider_id in provider_order
+                    return provider_order.index(row.provider_id) if known else None
+                case AppointmentSortField.STATUS:
+                    return list(AppointmentStatus).index(row.status)
+
+        ordered = sort_rows(_ordered(matches), sort_value, sort_dir)
         page = ordered[offset : offset + limit]
         return [copy.deepcopy(row) for row in page], len(ordered)
 
@@ -99,9 +118,14 @@ def _ordered(rows: list[Appointment]) -> list[Appointment]:
 
 
 class FakeProviderGateway:
-    """Returns pre-registered snapshots and records which providers were requested."""
+    """Returns pre-registered snapshots and records which providers were requested.
 
-    def __init__(self, *snapshots: ProviderSnapshot) -> None:
+    ``ids_by_name`` is what ``list_ids_by_name`` answers; ``name_lookups`` counts its calls.
+    """
+
+    def __init__(self, *snapshots: ProviderSnapshot, ids_by_name: Sequence[UUID] = ()) -> None:
+        self.ids_by_name = tuple(ids_by_name)
+        self.name_lookups = 0
         self._snapshots = {snapshot.id: snapshot for snapshot in snapshots}
         self.requested: list[UUID] = []
 
@@ -111,6 +135,10 @@ class FakeProviderGateway:
     async def get_snapshot(self, provider_id: UUID) -> ProviderSnapshot | None:
         self.requested.append(provider_id)
         return self._snapshots.get(provider_id)
+
+    async def list_ids_by_name(self) -> tuple[UUID, ...]:
+        self.name_lookups += 1
+        return self.ids_by_name
 
 
 # Static conformance checks: mypy fails here if a fake drifts from its Protocol.
