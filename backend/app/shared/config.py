@@ -8,7 +8,7 @@ from functools import lru_cache
 from typing import Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import field_validator, model_validator
+from pydantic import NonNegativeInt, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 type AppEnv = Literal["local", "test", "production"]
@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     # Complex types are decoded from JSON by pydantic-settings: CORS_ORIGINS='["http://a"]'.
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
     DEFAULT_TIMEZONE: str = "America/Bogota"
+    # Requests per minute and client IP; 0 turns the limit off.
+    RATE_LIMIT_READS_PER_MINUTE: NonNegativeInt = 60
+    RATE_LIMIT_WRITES_PER_MINUTE: NonNegativeInt = 10
+
+    @property
+    def client_ip_header(self) -> str | None:
+        """Header with the visitor's IP. Only production runs behind a proxy (Railway)."""
+        return "X-Real-IP" if self.APP_ENV == "production" else None
 
     @field_validator("DEFAULT_TIMEZONE")
     @classmethod

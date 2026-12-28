@@ -137,6 +137,7 @@ def error_responses(*status_codes: int) -> dict[int | str, dict[str, Any]]:
         404: "El recurso no existe (`not_found`).",
         409: "Conflicto de horario (`slot_overlap`).",
         422: "Datos inválidos o regla de negocio incumplida.",
+        429: "Demasiadas peticiones desde la misma IP (`rate_limited`).",
         500: "Error inesperado (`internal_error`).",
     }
     return {

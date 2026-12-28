@@ -100,7 +100,7 @@ def test_every_operation_is_documented(openapi: dict[str, Any], path: str, metho
     assert operation["summary"]
     assert len(operation["description"]) > 40
     assert operation["tags"] == ["appointments"]
-    assert set(operation["responses"]) == OPERATIONS[(path, method)]
+    assert set(operation["responses"]) == OPERATIONS[(path, method)] | {"429"}
     for code, response in operation["responses"].items():
         assert response["description"]
         if code.startswith("4"):

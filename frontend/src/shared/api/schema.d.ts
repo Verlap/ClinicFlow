@@ -805,6 +805,15 @@ export interface operations {
           'application/json': components['schemas']['HTTPValidationError'];
         };
       };
+      /** @description Demasiadas peticiones desde la misma IP (`rate_limited`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
       /** @description The database did not respond. */
       503: {
         headers: {
@@ -856,6 +865,15 @@ export interface operations {
           'application/json': components['schemas']['ErrorResponse'];
         };
       };
+      /** @description Demasiadas peticiones desde la misma IP (`rate_limited`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
     };
   };
   register_provider_api_v1_providers_post: {
@@ -882,6 +900,15 @@ export interface operations {
       };
       /** @description Datos inválidos (`validation_error`) o bloques solapados el mismo día (`overlapping_working_blocks`). */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+      /** @description Demasiadas peticiones desde la misma IP (`rate_limited`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -923,6 +950,15 @@ export interface operations {
       };
       /** @description Identificador mal formado (`validation_error`). */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+      /** @description Demasiadas peticiones desde la misma IP (`rate_limited`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -975,6 +1011,15 @@ export interface operations {
           'application/json': components['schemas']['ErrorResponse'];
         };
       };
+      /** @description Demasiadas peticiones desde la misma IP (`rate_limited`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
     };
   };
   change_provider_status_api_v1_providers__provider_id__status_patch: {
@@ -1013,6 +1058,15 @@ export interface operations {
       };
       /** @description Cuerpo o identificador inválido (`validation_error`). */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+      /** @description Demasiadas peticiones desde la misma IP (`rate_limited`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -1064,6 +1118,15 @@ export interface operations {
           'application/json': components['schemas']['ErrorResponse'];
         };
       };
+      /** @description Demasiadas peticiones desde la misma IP (`rate_limited`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
     };
   };
   list_appointments_api_v1_appointments_get: {
@@ -1103,6 +1166,15 @@ export interface operations {
       };
       /** @description Datos inválidos o regla de negocio incumplida. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+      /** @description Demasiadas peticiones desde la misma IP (`rate_limited`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -1163,6 +1235,15 @@ export interface operations {
           'application/json': components['schemas']['ErrorResponse'];
         };
       };
+      /** @description Demasiadas peticiones desde la misma IP (`rate_limited`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
     };
   };
   get_appointment_api_v1_appointments__appointment_id__get: {
@@ -1197,6 +1278,15 @@ export interface operations {
       };
       /** @description Datos inválidos o regla de negocio incumplida. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+      /** @description Demasiadas peticiones desde la misma IP (`rate_limited`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -1258,6 +1348,15 @@ export interface operations {
           'application/json': components['schemas']['ErrorResponse'];
         };
       };
+      /** @description Demasiadas peticiones desde la misma IP (`rate_limited`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
     };
   };
   change_appointment_status_api_v1_appointments__appointment_id__status_patch: {
@@ -1296,6 +1395,15 @@ export interface operations {
       };
       /** @description Datos inválidos o regla de negocio incumplida. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+      /** @description Demasiadas peticiones desde la misma IP (`rate_limited`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };

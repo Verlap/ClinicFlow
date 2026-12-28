@@ -44,7 +44,11 @@ Para `validation_error`, `details` lista los campos:
 | 404 | `not_found` |
 | 409 | `slot_overlap` |
 | 422 | `validation_error`, `invalid_time_slot`, `invalid_status_transition`, `outside_working_hours`, `provider_unavailable`, `overlapping_working_blocks`, `invalid_patient_data` |
+| 429 | `rate_limited` |
 | 500 | `internal_error` |
+
+## Límite de peticiones
+La API es pública y todavía no tiene autenticación, así que cualquiera puede leer y modificar los datos: **no se deben usar datos reales**. Mientras tanto, cada IP puede hacer 60 lecturas (`GET`) y 10 escrituras (`POST`, `PUT`, `PATCH`) por minuto, contadas por separado. Al pasarse, cualquier endpoint responde `429 rate_limited` con la cabecera `Retry-After` (segundos). Los *preflight* de CORS no cuentan.
 
 ---
 
