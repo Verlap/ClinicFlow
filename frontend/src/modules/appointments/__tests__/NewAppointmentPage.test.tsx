@@ -119,9 +119,15 @@ function countAvailabilityRequests() {
   return counter;
 }
 
+async function renderPage() {
+  const result = renderApp(ROUTE);
+  await screen.findByRole('heading', { level: 1, name: appointmentTitles.create });
+  return result;
+}
+
 describe('NewAppointmentPage', () => {
   it('offers only active providers and has no axe violations in the initial state', async () => {
-    const { container } = renderApp(ROUTE);
+    const { container } = await renderPage();
 
     expect(
       screen.getByRole('heading', { level: 1, name: appointmentTitles.create }),
@@ -145,7 +151,7 @@ describe('NewAppointmentPage', () => {
 
   it('books the appointment, announces it and then the redirect to its detail, in order', async () => {
     const posts = capturePosts();
-    const { user, router } = renderApp(ROUTE);
+    const { user, router } = await renderPage();
 
     await chooseProviderAndDate(user);
     // Ana Pérez already has 10:00, so 7 of the 8 morning slots are free.
@@ -207,7 +213,7 @@ describe('NewAppointmentPage', () => {
     );
     // Registered last, so it runs first and then falls through to the handler above.
     const posts = capturePosts();
-    const { user } = renderApp(ROUTE);
+    const { user } = await renderPage();
 
     await chooseProviderAndDate(user);
     await user.click(screen.getByRole('radio', { name: '08:00' }));
@@ -229,7 +235,7 @@ describe('NewAppointmentPage', () => {
   });
 
   it('shows client errors, focuses the first invalid field and announces the count', async () => {
-    const { user, container } = renderApp(ROUTE);
+    const { user, container } = await renderPage();
     await waitFor(() => {
       expect(providerSelect()).toBeEnabled();
     });
@@ -254,7 +260,7 @@ describe('NewAppointmentPage', () => {
   });
 
   it('requires a slot and focuses the slot group when it is the only error', async () => {
-    const { user, container } = renderApp(ROUTE);
+    const { user, container } = await renderPage();
     await chooseProviderAndDate(user);
     await fillPatient(user);
 
@@ -270,7 +276,7 @@ describe('NewAppointmentPage', () => {
   });
 
   it('validates the email format and the name length', async () => {
-    const { user } = renderApp(ROUTE);
+    const { user } = await renderPage();
     await chooseProviderAndDate(user);
     await user.click(screen.getByRole('radio', { name: '09:00' }));
     const name = screen.getByRole('textbox', { name: newAppointmentMessages.patientName });
@@ -289,7 +295,7 @@ describe('NewAppointmentPage', () => {
   });
 
   it('rejects a past date without searching for slots', async () => {
-    const { user } = renderApp(ROUTE);
+    const { user } = await renderPage();
     await waitFor(() => {
       expect(providerSelect()).toBeEnabled();
     });
@@ -307,7 +313,7 @@ describe('NewAppointmentPage', () => {
   });
 
   it('clears the chosen slot when the provider or the date changes', async () => {
-    const { user } = renderApp(ROUTE);
+    const { user } = await renderPage();
     await chooseProviderAndDate(user);
     await user.click(screen.getByRole('radio', { name: '08:30' }));
     expect(screen.getByRole('radio', { name: '08:30' })).toBeChecked();
@@ -326,7 +332,7 @@ describe('NewAppointmentPage', () => {
   });
 
   it('has no axe violations with the slots loaded', async () => {
-    const { user, container } = renderApp(ROUTE);
+    const { user, container } = await renderPage();
     await chooseProviderAndDate(user);
     await user.click(screen.getByRole('radio', { name: '08:30' }));
 
@@ -348,7 +354,7 @@ describe('NewAppointmentPage', () => {
         return errorResponse(409, 'slot_overlap', 'El profesional ya tiene una cita activa.');
       }),
     );
-    const { user, router } = renderApp(ROUTE);
+    const { user, router } = await renderPage();
     await chooseProviderAndDate(user);
     await user.click(screen.getByRole('radio', { name: '08:00' }));
     await fillPatient(user);
@@ -383,7 +389,7 @@ describe('NewAppointmentPage', () => {
         ]),
       ),
     );
-    const { user, container } = renderApp(ROUTE);
+    const { user, container } = await renderPage();
     await chooseProviderAndDate(user);
     await user.click(screen.getByRole('radio', { name: '08:30' }));
     await fillPatient(user);
@@ -408,7 +414,7 @@ describe('NewAppointmentPage', () => {
     ['invalid_patient_data', 422, 'Los datos del paciente no son válidos.'],
   ])('announces the backend message of a 422 %s', async (code, status, message) => {
     server.use(http.post(apiUrl('/appointments'), () => errorResponse(status, code, message)));
-    const { user } = renderApp(ROUTE);
+    const { user } = await renderPage();
     await chooseProviderAndDate(user);
     await user.click(screen.getByRole('radio', { name: '08:30' }));
     await fillPatient(user);
@@ -424,7 +430,7 @@ describe('NewAppointmentPage', () => {
 
   it('announces a 404 as a missing provider', async () => {
     server.use(http.post(apiUrl('/appointments'), () => errorResponse(404, 'not_found')));
-    const { user } = renderApp(ROUTE);
+    const { user } = await renderPage();
     await chooseProviderAndDate(user);
     await user.click(screen.getByRole('radio', { name: '08:30' }));
     await fillPatient(user);
@@ -439,7 +445,7 @@ describe('NewAppointmentPage', () => {
 
   it('on a network error keeps the values so the booking can be retried', async () => {
     server.use(http.post(apiUrl('/appointments'), () => HttpResponse.error()));
-    const { user, router } = renderApp(ROUTE);
+    const { user, router } = await renderPage();
     await chooseProviderAndDate(user);
     await user.click(screen.getByRole('radio', { name: '08:30' }));
     await fillPatient(user);
@@ -474,7 +480,7 @@ describe('NewAppointmentPage', () => {
         return errorResponse(500, 'internal_error');
       }),
     );
-    const { user } = renderApp(ROUTE);
+    const { user } = await renderPage();
     await chooseProviderAndDate(user);
     await user.click(screen.getByRole('radio', { name: '08:30' }));
     await fillPatient(user);
@@ -492,7 +498,7 @@ describe('NewAppointmentPage', () => {
 
   it('shows an error with a retry button when the providers cannot be loaded', async () => {
     server.use(http.get(apiUrl('/providers'), () => errorResponse(500, 'internal_error')));
-    const { user, container } = renderApp(ROUTE);
+    const { user, container } = await renderPage();
 
     await waitFor(() => {
       expect(liveRegions().assertive).toHaveTextContent(newAppointmentMessages.providersError);

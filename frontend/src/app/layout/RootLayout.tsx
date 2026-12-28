@@ -1,9 +1,10 @@
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useNavigation } from 'react-router';
 import { MAIN_CONTENT_ID, RouteAnnouncer } from '../../shared/a11y/RouteAnnouncer.tsx';
+import { useLoadingAnnouncement } from '../../shared/a11y/useLoadingAnnouncement.ts';
 import { SlowServerNotice } from '../../shared/api/SlowServerNotice.tsx';
 import { appointmentTitles } from '../../modules/appointments/messages.ts';
 import { providerTitles } from '../../modules/providers/messages.ts';
-import { layoutMessages } from './messages.ts';
+import { layoutMessages, pageLoadMessages } from './messages.ts';
 
 const navItems = [
   { to: '/appointments', label: appointmentTitles.list },
@@ -21,9 +22,13 @@ function navLinkClassName({ isActive }: { isActive: boolean }): string {
  * App shell: skip link (first focusable element), header with the primary navigation, `<main>`
  * and footer landmarks. `NavLink` sets `aria-current="page"` on the active link, so the current
  * section is not conveyed by color alone. `RouteAnnouncer` handles navigation announcements and
- * focus; `SlowServerNotice` shows the cold-start notice of the free backend.
+ * focus; `SlowServerNotice` shows the cold-start notice of the free backend. While the code of the
+ * next page downloads, `<main>` is busy and, if it takes long, dimmed and announced.
  */
 export function RootLayout() {
+  const isLoadingPage = useNavigation().state === 'loading';
+  useLoadingAnnouncement(isLoadingPage, { loadingMessage: pageLoadMessages.loading });
+
   return (
     <div className="flex min-h-screen flex-col bg-zinc-50">
       <a
@@ -53,7 +58,8 @@ export function RootLayout() {
       <main
         id={MAIN_CONTENT_ID}
         tabIndex={-1}
-        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8"
+        aria-busy={isLoadingPage}
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 aria-busy:opacity-60 aria-busy:transition-opacity aria-busy:delay-400"
       >
         <div className="mb-6 empty:hidden">
           <SlowServerNotice />

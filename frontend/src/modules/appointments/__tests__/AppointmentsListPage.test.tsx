@@ -98,8 +98,8 @@ describe('AppointmentsListPage', () => {
     );
     renderList();
 
+    expect(await screen.findByText(agendaMessages.loading)).toBeInTheDocument();
     expect(resultsRegion()).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByText(agendaMessages.loading)).toBeInTheDocument();
     await waitFor(() => {
       expect(liveRegions().polite).toHaveTextContent(agendaMessages.loading);
     });

@@ -6,6 +6,14 @@ export const layoutMessages = {
   footer: 'ClinicFlow: agenda de citas médicas y disponibilidad de profesionales.',
 } as const;
 
+export const pageLoadMessages = {
+  loading: 'Cargando página...',
+  errorTitle: 'No se pudo abrir la página',
+  errorBody:
+    'Puede ser un fallo de conexión o que haya una versión nueva de la aplicación. Recarga para intentarlo de nuevo.',
+  reload: 'Recargar la página',
+} as const;
+
 export const notFoundMessages = {
   title: 'Página no encontrada',
   body: 'La dirección que buscas no existe o cambió de lugar.',

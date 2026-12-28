@@ -5,6 +5,13 @@ import type { ReactElement } from 'react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import { AppProviders } from '../app/providers.tsx';
 import { routes } from '../app/router.tsx';
+// Pages are lazy in the route table. Loading their modules up front keeps the first `import()`
+// of each test file from eating into the timeout of its first `findBy*` query.
+import '../modules/appointments/pages/AppointmentDetailPage.tsx';
+import '../modules/appointments/pages/AppointmentsListPage.tsx';
+import '../modules/appointments/pages/NewAppointmentPage.tsx';
+import '../modules/providers/pages/NewProviderPage.tsx';
+import '../modules/providers/pages/ProvidersListPage.tsx';
 
 /** A fresh client per test: isolated cache and no retries, so errors surface immediately. */
 export function createTestQueryClient(): QueryClient {
@@ -13,7 +20,8 @@ export function createTestQueryClient(): QueryClient {
   });
 }
 
-function renderRouter(routeObjects: RouteObject[], route: string) {
+/** Renders the app providers around a custom route table at `route`. */
+export function renderRoutes(routeObjects: RouteObject[], route: string) {
   const queryClient = createTestQueryClient();
   const router = createMemoryRouter(routeObjects, { initialEntries: [route] });
   const user = userEvent.setup();
@@ -37,12 +45,15 @@ export function renderWithProviders(
   ui: ReactElement,
   { route = '/', path = '*' }: RenderOptions = {},
 ) {
-  return renderRouter([{ path, element: ui }], route);
+  return renderRoutes([{ path, element: ui }], route);
 }
 
-/** Renders the whole app (real route table and layout) at `route`. */
+/**
+ * Renders the whole app (real route table and layout) at `route`. The page is lazy: wait for its
+ * content (`findBy*`) before using it.
+ */
 export function renderApp(route = '/') {
-  return renderRouter(routes, route);
+  return renderRoutes(routes, route);
 }
 
 /** The polite and assertive live regions rendered by `LiveRegionProvider`. */
