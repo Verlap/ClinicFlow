@@ -12,12 +12,14 @@ from app.shared.config import get_settings
 
 @pytest.fixture(autouse=True)
 def _test_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Run every test with ``APP_ENV=test`` and a fresh settings cache.
+    """Run every test with ``APP_ENV=test``, no rate limits and a fresh settings cache.
 
     Environment variables take precedence over a developer's local ``.env`` file, and
     clearing the cache before and after keeps ``monkeypatch.setenv`` changes isolated.
     """
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("RATE_LIMIT_READS_PER_MINUTE", "0")
+    monkeypatch.setenv("RATE_LIMIT_WRITES_PER_MINUTE", "0")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

@@ -117,6 +117,8 @@ TEST_DATABASE_URL=postgresql+asyncpg://clinicflow:clinicflow@localhost:5432/clin
 DB_DISABLE_PREPARED_STATEMENTS=false
 CORS_ORIGINS=["http://localhost:5173"]
 DEFAULT_TIMEZONE=America/Bogota
+RATE_LIMIT_READS_PER_MINUTE=60
+RATE_LIMIT_WRITES_PER_MINUTE=10
 ```
 
 ### `frontend/.env.example`
@@ -125,6 +127,8 @@ VITE_API_URL=http://localhost:8000/api/v1
 ```
 
 `app/shared/config.py` lee estas variables con `pydantic-settings` y expone un `Settings` cacheado (`@lru_cache`). `CORS_ORIGINS` se parsea como lista JSON.
+
+`RATE_LIMIT_READS_PER_MINUTE` y `RATE_LIMIT_WRITES_PER_MINUTE` limitan las peticiones por IP (`shared/presentation/rate_limit.py`); `0` desactiva ese límite. Los contadores viven en la memoria del proceso: se reinician cuando el servicio duerme o se redespliega, y con varias instancias cada una contaría por su lado. Con `APP_ENV=production` la IP se lee de `X-Real-IP`, la cabecera que añade Railway; al cambiar de proveedor hay que revisarlo.
 
 ## Base de datos
 

@@ -12,6 +12,8 @@ Agenda de citas médicas y disponibilidad de profesionales. Monorepo de portafol
 | API (Swagger) | <https://clinicflow-production-3dcf3543.up.railway.app/docs> |
 | Estado del servicio | <https://clinicflow-production-3dcf3543.up.railway.app/api/v1/health?db=true> |
 
+> **No introduzcas datos reales.** Es una demo pública sin autenticación: cualquiera puede leer, crear y modificar citas. Usa nombres y correos inventados. Las peticiones están limitadas por IP (60 lecturas y 10 escrituras por minuto). La autenticación está en el [roadmap](docs/00-roadmap.md).
+
 > **Primera carga lenta.** El backend corre en el plan gratuito de Railway y se duerme cuando nadie lo usa. La primera petición tras un rato sin tráfico puede tardar o fallar mientras el servicio despierta. La aplicación avisa de la espera ("Conectando con el servidor...") y, si la petición falla, ofrece "Reintentar". Ver [Avisos del plan gratuito](#avisos-del-plan-gratuito).
 
 ## Capturas
@@ -221,7 +223,7 @@ En `http://localhost:8000/docs` (Swagger) se pueden probar todos los endpoints c
 
 | Archivo | Variables |
 |---|---|
-| `backend/.env.example` | `APP_ENV`, `API_V1_PREFIX`, `DATABASE_URL`, `TEST_DATABASE_URL`, `DB_DISABLE_PREPARED_STATEMENTS`, `CORS_ORIGINS` (lista JSON), `DEFAULT_TIMEZONE` |
+| `backend/.env.example` | `APP_ENV`, `API_V1_PREFIX`, `DATABASE_URL`, `TEST_DATABASE_URL`, `DB_DISABLE_PREPARED_STATEMENTS`, `CORS_ORIGINS` (lista JSON), `DEFAULT_TIMEZONE`, `RATE_LIMIT_READS_PER_MINUTE`, `RATE_LIMIT_WRITES_PER_MINUTE` |
 | `frontend/.env.example` | `VITE_API_URL` |
 
 Con `APP_ENV=production` el backend se niega a arrancar si falta `DATABASE_URL`.

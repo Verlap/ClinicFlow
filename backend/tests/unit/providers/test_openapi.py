@@ -30,7 +30,7 @@ def test_every_endpoint_is_documented_with_its_errors(
     assert operation["summary"]
     assert operation["description"]
     assert operation["tags"] == ["providers"]
-    assert set(operation["responses"]) == {success} | errors
+    assert set(operation["responses"]) == {success, "429"} | errors
     for status in errors:
         response = operation["responses"][status]
         content = response["content"]["application/json"]

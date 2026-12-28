@@ -12,6 +12,8 @@ Medical appointment scheduling and provider availability. A portfolio monorepo w
 | API (Swagger) | <https://clinicflow-production-3dcf3543.up.railway.app/docs> |
 | Service status | <https://clinicflow-production-3dcf3543.up.railway.app/api/v1/health?db=true> |
 
+> **Do not enter real data.** This is a public demo without authentication: anyone can read, create and change appointments. Use made-up names and emails. Requests are limited per IP address (60 reads and 10 writes per minute). Authentication is on the [roadmap](docs/00-roadmap.md).
+
 > **Slow first load.** The backend runs on Railway's free plan and sleeps when nobody uses it. The first request after a quiet period may take a while or fail while the service wakes up. The app tells the user about the wait ("Conectando con el servidor...") and, if the request fails, offers "Reintentar" (retry). See [Free plan notes](#free-plan-notes).
 
 ## Screenshots
@@ -223,7 +225,7 @@ At `http://localhost:8000/docs` (Swagger) you can try every endpoint with exampl
 
 | File | Variables |
 |---|---|
-| `backend/.env.example` | `APP_ENV`, `API_V1_PREFIX`, `DATABASE_URL`, `TEST_DATABASE_URL`, `DB_DISABLE_PREPARED_STATEMENTS`, `CORS_ORIGINS` (JSON list), `DEFAULT_TIMEZONE` |
+| `backend/.env.example` | `APP_ENV`, `API_V1_PREFIX`, `DATABASE_URL`, `TEST_DATABASE_URL`, `DB_DISABLE_PREPARED_STATEMENTS`, `CORS_ORIGINS` (JSON list), `DEFAULT_TIMEZONE`, `RATE_LIMIT_READS_PER_MINUTE`, `RATE_LIMIT_WRITES_PER_MINUTE` |
 | `frontend/.env.example` | `VITE_API_URL` |
 
 With `APP_ENV=production` the backend refuses to start if `DATABASE_URL` is missing.

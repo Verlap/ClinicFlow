@@ -43,6 +43,16 @@ describe('RootLayout', () => {
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
   });
 
+  it.each(['/appointments/new', '/providers'])(
+    'warns against entering real data on %s',
+    async (route) => {
+      renderApp(route);
+      await screen.findByRole('heading', { level: 1 });
+
+      expect(screen.getByRole('banner')).toHaveTextContent(layoutMessages.demoNotice);
+    },
+  );
+
   it('makes the skip link the first focusable element and points it at main', async () => {
     const { user } = renderApp('/appointments');
     await screen.findByRole('heading', { level: 1, name: appointmentTitles.list });

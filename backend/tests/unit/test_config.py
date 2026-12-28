@@ -12,6 +12,8 @@ SETTINGS_ENV_VARS = (
     "DB_DISABLE_PREPARED_STATEMENTS",
     "CORS_ORIGINS",
     "DEFAULT_TIMEZONE",
+    "RATE_LIMIT_READS_PER_MINUTE",
+    "RATE_LIMIT_WRITES_PER_MINUTE",
 )
 
 
@@ -33,6 +35,9 @@ def test_defaults_allow_starting_without_env_file(clean_env: pytest.MonkeyPatch)
     assert settings.DB_DISABLE_PREPARED_STATEMENTS is False
     assert settings.CORS_ORIGINS == ["http://localhost:5173"]
     assert settings.DEFAULT_TIMEZONE == "America/Bogota"
+    assert settings.RATE_LIMIT_READS_PER_MINUTE == 60
+    assert settings.RATE_LIMIT_WRITES_PER_MINUTE == 10
+    assert settings.client_ip_header is None
 
 
 def test_cors_origins_is_parsed_as_json_list(clean_env: pytest.MonkeyPatch) -> None:
