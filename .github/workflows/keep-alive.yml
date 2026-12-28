@@ -2,10 +2,18 @@ name: Keep demo alive
 
 # Supabase Free pausa el proyecto si la base de datos tiene poca actividad en 7 dias.
 # Cada 2 dias se despierta el backend de Railway y se hace una consulta real a la base.
+#
+# GitHub desactiva los workflows programados de un repositorio publico tras 60 dias sin
+# actividad. Para que este no se apague, el ultimo paso lo vuelve a habilitar por la API en
+# cada ejecucion, lo que reinicia ese plazo. GitHub no documenta ese efecto: si algun dia deja
+# de funcionar, llega un correo de aviso y se reactiva en la pestana Actions.
 on:
   schedule:
     - cron: "17 14 */2 * *"
   workflow_dispatch:
+
+permissions:
+  actions: write # solo para volver a habilitar este workflow
 
 jobs:
   ping:
@@ -24,3 +32,10 @@ jobs:
           done
           echo "::error::The API did not respond. Check Railway and whether Supabase is paused."
           exit 1
+
+      # Tambien si la consulta fallo: una caida de la demo no debe apagar el workflow.
+      - name: Keep this scheduled workflow enabled
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/keep-alive.yml/enable"
