@@ -5,6 +5,10 @@ reaches the database second fails either in the use case's pre-check (if the fir
 already committed) or on the ``appointments_no_overlap`` exclusion constraint (if both
 pre-checks ran before either commit). The second test forces the latter interleaving, so the
 database guarantee is exercised deterministically rather than by luck.
+
+The second half covers concurrent changes to one existing appointment (cancel, reschedule,
+complete): the row is locked when it is loaded for writing, so the second request validates
+the state the first one left instead of overwriting it.
 """
 
 import asyncio
@@ -31,6 +35,7 @@ from tests.integration.scheduling.conftest import (
 
 BARRIER_TIMEOUT_SECONDS = 10
 RACE_ROUNDS = 40
+UPDATE_RACE_ROUNDS = 30
 
 
 class BarrierRepository(SqlAlchemyAppointmentRepository):
@@ -143,3 +148,111 @@ async def test_repeated_races_never_deadlock(
 
         _assert_one_created_one_conflict(responses)
         assert await count_appointments(engine) == 1
+
+
+# --- Concurrent changes to one existing appointment -----------------------------------------
+
+
+async def _book(api_client: AsyncClient, provider_id: UUID) -> str:
+    response = await api_client.post(APPOINTMENTS_URL, json=create_payload(provider_id))
+    assert response.status_code == 201
+    return str(response.json()["id"])
+
+
+async def _change_status(api_client: AsyncClient, appointment_id: str, status: str) -> Response:
+    return await api_client.patch(
+        f"{APPOINTMENTS_URL}/{appointment_id}/status", json={"status": status}
+    )
+
+
+async def _reschedule(api_client: AsyncClient, appointment_id: str) -> Response:
+    return await api_client.patch(
+        f"{APPOINTMENTS_URL}/{appointment_id}/reschedule",
+        json={"starts_at": iso_bogota(7, 11), "ends_at": iso_bogota(7, 11, 30)},
+    )
+
+
+async def _stored_status(engine: AsyncEngine, appointment_id: str) -> str:
+    async with engine.connect() as connection:
+        result = await connection.execute(
+            text("SELECT status FROM appointments WHERE id = :id"), {"id": UUID(appointment_id)}
+        )
+        return str(result.scalar_one())
+
+
+async def _wait_until_a_request_is_blocked(engine: AsyncEngine) -> None:
+    """Return once another connection to the test database is waiting for a lock."""
+    waiting = text(
+        "SELECT count(*) FROM pg_stat_activity "
+        "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+    )
+    async with asyncio.timeout(BARRIER_TIMEOUT_SECONDS):
+        while True:
+            async with engine.connect() as connection:
+                if (await connection.execute(waiting)).scalar_one() > 0:
+                    return
+            await asyncio.sleep(0.02)
+
+
+async def test_a_cancelled_appointment_is_never_revived_by_a_concurrent_reschedule(
+    api_client: AsyncClient, engine: AsyncEngine, provider_id: UUID
+) -> None:
+    for _ in range(UPDATE_RACE_ROUNDS):
+        async with engine.begin() as connection:
+            await connection.execute(text("TRUNCATE appointments"))
+        appointment_id = await _book(api_client, provider_id)
+
+        cancelled, rescheduled = await asyncio.gather(
+            _change_status(api_client, appointment_id, "cancelled"),
+            _reschedule(api_client, appointment_id),
+        )
+
+        # Cancelling is valid before and after rescheduling; rescheduling only before.
+        assert cancelled.status_code == 200
+        if rescheduled.status_code != 200:
+            assert rescheduled.status_code == 422
+            assert error_of(rescheduled.json()) == ("invalid_status_transition", [])
+        assert await _stored_status(engine, appointment_id) == "cancelled"
+
+
+async def test_concurrent_cancel_and_complete_accept_exactly_one(
+    api_client: AsyncClient, engine: AsyncEngine, provider_id: UUID
+) -> None:
+    for _ in range(UPDATE_RACE_ROUNDS):
+        async with engine.begin() as connection:
+            await connection.execute(text("TRUNCATE appointments"))
+        appointment_id = await _book(api_client, provider_id)
+        confirmed = await _change_status(api_client, appointment_id, "confirmed")
+        assert confirmed.status_code == 200
+
+        responses = await asyncio.gather(
+            _change_status(api_client, appointment_id, "cancelled"),
+            _change_status(api_client, appointment_id, "completed"),
+        )
+
+        assert Counter(response.status_code for response in responses) == {200: 1, 422: 1}
+        winner = next(response for response in responses if response.status_code == 200)
+        loser = next(response for response in responses if response.status_code == 422)
+        assert error_of(loser.json()) == ("invalid_status_transition", [])
+        assert await _stored_status(engine, appointment_id) == winner.json()["status"]
+
+
+async def test_reschedule_waits_for_an_uncommitted_cancellation_and_then_rejects(
+    api_client: AsyncClient, engine: AsyncEngine, provider_id: UUID
+) -> None:
+    """Forces the interleaving: the cancellation is written but not committed yet."""
+    appointment_id = await _book(api_client, provider_id)
+
+    async with engine.connect() as cancelling:
+        await cancelling.execute(
+            text("UPDATE appointments SET status = 'cancelled' WHERE id = :id"),
+            {"id": UUID(appointment_id)},
+        )
+        request = asyncio.create_task(_reschedule(api_client, appointment_id))
+        await _wait_until_a_request_is_blocked(engine)
+        await cancelling.commit()
+
+    response = await request
+    assert response.status_code == 422
+    assert error_of(response.json()) == ("invalid_status_transition", [])
+    assert await _stored_status(engine, appointment_id) == "cancelled"

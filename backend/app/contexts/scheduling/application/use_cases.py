@@ -40,11 +40,15 @@ from app.shared.domain.clock import Clock
 # --- Shared steps ---------------------------------------------------------------------------
 
 
-async def _load_appointment(repository: AppointmentRepository, appointment_id: UUID) -> Appointment:
-    appointment = await repository.get(appointment_id)
+def _ensure_found(appointment: Appointment | None, appointment_id: UUID) -> Appointment:
     if appointment is None:
         raise AppointmentNotFoundError(f"No existe la cita {appointment_id}.")
     return appointment
+
+
+async def _load_for_update(repository: AppointmentRepository, appointment_id: UUID) -> Appointment:
+    """Load an appointment that will be modified, locked until the transaction ends."""
+    return _ensure_found(await repository.get_for_update(appointment_id), appointment_id)
 
 
 async def _load_bookable_provider(gateway: ProviderGateway, provider_id: UUID) -> ProviderSnapshot:
@@ -141,7 +145,7 @@ class RescheduleAppointment:
         self._clock = clock
 
     async def execute(self, cmd: RescheduleAppointmentCommand) -> Appointment:
-        appointment = await _load_appointment(self._repository, cmd.appointment_id)
+        appointment = await _load_for_update(self._repository, cmd.appointment_id)
         new_slot = TimeSlot(starts_at=cmd.starts_at, ends_at=cmd.ends_at)
         now = self._clock.now()
         appointment.ensure_can_reschedule(new_slot, now=now)  # rules 3 and 9
@@ -165,7 +169,7 @@ class ChangeAppointmentStatus:
         self._clock = clock
 
     async def execute(self, cmd: ChangeAppointmentStatusCommand) -> Appointment:
-        appointment = await _load_appointment(self._repository, cmd.appointment_id)
+        appointment = await _load_for_update(self._repository, cmd.appointment_id)
         appointment.change_status(cmd.next_status, now=self._clock.now())  # rule 8
         await self._repository.update(appointment)
         await self._uow.commit()
@@ -180,7 +184,8 @@ class GetAppointment:
         self._repository = repository
 
     async def execute(self, query: GetAppointmentQuery) -> Appointment:
-        return await _load_appointment(self._repository, query.appointment_id)
+        appointment = await self._repository.get(query.appointment_id)
+        return _ensure_found(appointment, query.appointment_id)
 
 
 class ListAppointments:

@@ -1,6 +1,9 @@
 """SQLAlchemy implementation of ``AppointmentRepository``.
 
-It never commits (the Unit of Work does). Writes follow three steps:
+It never commits (the Unit of Work does). An appointment that will be modified is loaded with
+``get_for_update`` (``SELECT ... FOR UPDATE``), so concurrent changes to it run one after the
+other and each one validates the state the previous one left. The row is always locked before
+the provider's agenda (step 1). Writes follow three steps:
 
 1. An appointment that occupies the agenda (``scheduled``/``confirmed``) takes a
    transaction-scoped advisory lock on its provider. PostgreSQL can deadlock two concurrent
@@ -63,6 +66,13 @@ class SqlAlchemyAppointmentRepository:
 
     async def get(self, appointment_id: UUID) -> Appointment | None:
         model = await self._session.get(AppointmentModel, appointment_id)
+        return to_domain(model) if model is not None else None
+
+    async def get_for_update(self, appointment_id: UUID) -> Appointment | None:
+        # populate_existing: after waiting for the lock, never answer with a stale loaded copy.
+        model = await self._session.get(
+            AppointmentModel, appointment_id, with_for_update=True, populate_existing=True
+        )
         return to_domain(model) if model is not None else None
 
     async def add(self, appointment: Appointment) -> None:
