@@ -155,6 +155,7 @@ El repositorio captura `sqlalchemy.exc.IntegrityError` cuyo nombre de restricci�
 
 Detalles de la implementación (`scheduling/infrastructure/repositories.py`):
 - **Candado por profesional.** Dos inserciones simultáneas que chocan en una restricción de exclusión pueden producir un *deadlock* en PostgreSQL: cada una inserta su entrada en el índice y espera a la transacción de la otra para comprobar la restricción. La víctima recibe `deadlock_detected` (un `OperationalError`, que llegaría como 500). Por eso, antes de escribir una cita en estado `scheduled` o `confirmed`, el repositorio toma `pg_advisory_xact_lock` con una clave derivada del `provider_id`. El segundo escritor llega a la restricción solo cuando el primero ya terminó su transacción, y falla de inmediato con `409 slot_overlap`. El candado es por transacción, así que también funciona detrás del Transaction pooler de Supabase. La restricción sigue siendo la garantía final: también protege escrituras que no pasen por el repositorio.
+- **Bloqueo de la cita al modificarla.** `RescheduleAppointment` y `ChangeAppointmentStatus` cargan la cita con `get_for_update` (`SELECT ... FOR UPDATE`), no con `get`. Sin ese bloqueo, dos peticiones simultáneas validan el mismo estado antiguo y gana la última: "cancelar" y "reprogramar" a la vez dejaban la cita otra vez en `scheduled`. Con él, la segunda espera, lee el estado que dejó la primera y, si ya no es válido, responde `422 invalid_status_transition`. La fila se bloquea siempre antes que la agenda del profesional. Las consultas siguen usando `get` y no bloquean.
 - **SAVEPOINT.** `add` y `update` hacen `flush` dentro de `session.begin_nested()`. Si la restricción salta, solo se revierte el savepoint y la sesión queda utilizable; la dependencia `get_session` igualmente revierte toda la transacción, porque el error sale del endpoint.
 - Las pruebas de integración cubren la carrera de dos formas: dos `POST` simultáneos con `asyncio.gather`, y una variante que detiene ambas peticiones justo después de la verificación previa del caso de uso, para que siempre sea la base de datos la que detecta el segundo.
 
@@ -458,6 +459,8 @@ from .value_objects import AppointmentStatus
 class AppointmentRepository(Protocol):
     async def get(self, appointment_id: UUID) -> Appointment | None: ...
 
+    async def get_for_update(self, appointment_id: UUID) -> Appointment | None: ...
+
     async def add(self, appointment: Appointment) -> None: ...
 
     async def update(self, appointment: Appointment) -> None: ...
@@ -566,7 +569,7 @@ class _AppointmentUseCase:
         self._clock = clock
 
     async def _get_appointment(self, appointment_id: UUID) -> Appointment:
-        appointment = await self._repository.get(appointment_id)
+        appointment = await self._repository.get_for_update(appointment_id)
         if appointment is None:
             raise AppointmentNotFoundError(f"No existe la cita {appointment_id}.")
         return appointment

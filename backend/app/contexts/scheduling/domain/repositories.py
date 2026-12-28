@@ -27,6 +27,14 @@ class AppointmentSortField(StrEnum):
 class AppointmentRepository(Protocol):
     async def get(self, appointment_id: UUID) -> Appointment | None: ...
 
+    async def get_for_update(self, appointment_id: UUID) -> Appointment | None:
+        """Like ``get``, but no one else can change the appointment until the transaction ends.
+
+        Every use case that loads an appointment to modify it must use this method: otherwise
+        two concurrent changes validate the same old state and the last one wins.
+        """
+        ...
+
     async def add(self, appointment: Appointment) -> None: ...
 
     async def update(self, appointment: Appointment) -> None: ...

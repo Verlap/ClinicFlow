@@ -58,6 +58,7 @@ async def test_valid_transition_is_persisted_and_committed_once(
     assert stored.status is target
     assert stored.updated_at == NOW + timedelta(minutes=3)
     assert stored.time_slot == original.time_slot
+    assert repository.locked == [original.id]
     assert repository.updated == [original.id]
     assert uow.commits == 1
 

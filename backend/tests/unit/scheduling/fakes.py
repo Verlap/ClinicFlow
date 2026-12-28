@@ -24,6 +24,7 @@ class InMemoryAppointmentRepository:
         self._rows: dict[UUID, Appointment] = {}
         self.added: list[UUID] = []
         self.updated: list[UUID] = []
+        self.locked: list[UUID] = []
 
     def seed(self, *appointments: Appointment) -> None:
         """Store appointments directly, bypassing the call log (test setup)."""
@@ -40,6 +41,10 @@ class InMemoryAppointmentRepository:
     async def get(self, appointment_id: UUID) -> Appointment | None:
         row = self._rows.get(appointment_id)
         return copy.deepcopy(row) if row is not None else None
+
+    async def get_for_update(self, appointment_id: UUID) -> Appointment | None:
+        self.locked.append(appointment_id)
+        return await self.get(appointment_id)
 
     async def add(self, appointment: Appointment) -> None:
         if appointment.id in self._rows:

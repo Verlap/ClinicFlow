@@ -92,6 +92,7 @@ async def test_reschedules_and_commits_once(
     assert stored.time_slot == expected
     assert stored.updated_at == NOW + timedelta(minutes=10)
     assert repository.updated == [original.id]
+    assert repository.locked == [original.id]
     assert uow.commits == 1
 
 
