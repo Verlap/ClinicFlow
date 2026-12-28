@@ -79,9 +79,15 @@ function describedText(control: HTMLElement): string {
     .trim();
 }
 
+async function renderPage() {
+  const result = renderApp('/providers/new');
+  await screen.findByRole('heading', { level: 1, name: providerTitles.create });
+  return result;
+}
+
 describe('NewProviderPage', () => {
   it('renders an accessible form with one fieldset per weekday', async () => {
-    const { container } = renderApp('/providers/new');
+    const { container } = await renderPage();
 
     expect(
       screen.getByRole('heading', { level: 1, name: providerTitles.create }),
@@ -97,7 +103,7 @@ describe('NewProviderPage', () => {
   });
 
   it('adds and removes blocks with accessible names and moves focus', async () => {
-    const { user } = renderApp('/providers/new');
+    const { user } = await renderPage();
 
     await addBlock(user, LUNES);
     expect(blockField(1, LUNES, schedule.start)).toHaveFocus();
@@ -150,7 +156,7 @@ describe('NewProviderPage', () => {
         );
       }),
     );
-    const { user, router } = renderApp('/providers/new');
+    const { user, router } = await renderPage();
 
     await fillIdentity(user, '  Laura Gómez ');
     await user.selectOptions(
@@ -181,7 +187,7 @@ describe('NewProviderPage', () => {
 
   it('announces the registration before the navigation to the list', async () => {
     db.providers = db.providers.filter((provider) => provider.full_name !== 'Laura Gómez');
-    const { user } = renderApp('/providers/new');
+    const { user } = await renderPage();
 
     await fillIdentity(user);
     await addFilledBlock(user, LUNES, 1, { start: '08:00', end: '12:00' });
@@ -202,7 +208,7 @@ describe('NewProviderPage', () => {
   });
 
   it('validates that a block ends after it starts', async () => {
-    const { user } = renderApp('/providers/new');
+    const { user } = await renderPage();
 
     await fillIdentity(user);
     await addFilledBlock(user, LUNES, 1, { start: '12:00', end: '08:00' });
@@ -226,7 +232,7 @@ describe('NewProviderPage', () => {
         return errorResponse(500, 'internal_error');
       }),
     );
-    const { user, container } = renderApp('/providers/new');
+    const { user, container } = await renderPage();
 
     await addFilledBlock(user, LUNES, 1, { start: '08:00', end: '12:00' });
     await addFilledBlock(user, LUNES, 2, { start: '12:00', end: '14:00' });
@@ -252,7 +258,7 @@ describe('NewProviderPage', () => {
   });
 
   it('focuses the first invalid field in visual order, not in array order', async () => {
-    const { user } = renderApp('/providers/new');
+    const { user } = await renderPage();
 
     await fillIdentity(user);
     // Tuesday's block is working_blocks.0 but is rendered after Monday's (working_blocks.1).
@@ -275,7 +281,7 @@ describe('NewProviderPage', () => {
         ]),
       ),
     );
-    const { user, container } = renderApp('/providers/new');
+    const { user, container } = await renderPage();
 
     await fillIdentity(user);
     // working_blocks.0 is Tuesday's block even though Monday is rendered first.
@@ -306,7 +312,7 @@ describe('NewProviderPage', () => {
         ]),
       ),
     );
-    const { user } = renderApp('/providers/new');
+    const { user } = await renderPage();
 
     await fillIdentity(user);
     await addFilledBlock(user, LUNES, 1, { start: '08:00', end: '12:00' });
@@ -328,7 +334,7 @@ describe('NewProviderPage', () => {
         errorResponse(422, 'overlapping_working_blocks', message),
       ),
     );
-    const { user } = renderApp('/providers/new');
+    const { user } = await renderPage();
 
     await fillIdentity(user);
     await addFilledBlock(user, LUNES, 1, { start: '08:00', end: '12:00' });
@@ -344,7 +350,7 @@ describe('NewProviderPage', () => {
 
   it('keeps the values and announces a network failure', async () => {
     server.use(http.post(apiUrl('/providers'), () => HttpResponse.error()));
-    const { user, router } = renderApp('/providers/new');
+    const { user, router } = await renderPage();
 
     await fillIdentity(user);
     await addFilledBlock(user, LUNES, 1, { start: '08:00', end: '12:00' });

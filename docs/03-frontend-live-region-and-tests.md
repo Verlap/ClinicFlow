@@ -70,6 +70,8 @@ Regla: los módulos no se importan entre sí salvo por su `api.ts` público. Tod
 | `/providers/new` | Alta de profesional con horario semanal | Nuevo profesional |
 | `*` | 404 | Página no encontrada |
 
+El código de cada página se descarga al visitarla, con la propiedad `lazy` de la ruta (no con `React.lazy`): el router espera la descarga antes de cambiar de página, así que `RouteAnnouncer` siempre encuentra el `<h1>` nuevo. Mientras tanto, `<main>` lleva `aria-busy` y, si tarda más de 400 ms, se anuncia "Cargando página...". Si la descarga falla, `PageErrorBoundary` ofrece recargar sin perder la navegación.
+
 Los filtros y la página del listado se guardan en la query string (`?status=confirmed&page=2`), para que se puedan compartir y recargar.
 
 ---

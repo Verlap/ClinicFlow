@@ -114,7 +114,7 @@ describe('ProvidersListPage', () => {
     );
     renderApp('/providers');
 
-    const loading = screen.getByText(messages.loading);
+    const loading = await screen.findByText(messages.loading);
     expect(loading.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true');
     const alertText = await screen.findByText(errorMessages.server);
     expect(alertText.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'false');

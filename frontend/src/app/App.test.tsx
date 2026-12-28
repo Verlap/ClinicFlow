@@ -1,12 +1,14 @@
 import { render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import type { RouteObject } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { appointmentTitles } from '../modules/appointments/messages.ts';
 import { providerTitles } from '../modules/providers/messages.ts';
 import { navigatedTo } from '../shared/a11y/messages.ts';
-import { liveRegions, renderApp } from '../test/render.tsx';
+import { liveRegions, renderApp, renderRoutes } from '../test/render.tsx';
 import { App } from './App.tsx';
-import { layoutMessages, notFoundMessages } from './layout/messages.ts';
+import { layoutMessages, notFoundMessages, pageLoadMessages } from './layout/messages.ts';
+import { routes } from './router.tsx';
 
 describe('App', () => {
   it('redirects the root URL to the appointments agenda', async () => {
@@ -102,4 +104,68 @@ describe('RootLayout', () => {
       expect(await axe(container)).toHaveNoViolations();
     },
   );
+});
+
+/** The real route table with the page at `path` loaded by `lazy` instead. */
+function routesWithLazyPage(path: string, lazy: () => Promise<{ Component: () => null }>) {
+  const replace = (route: RouteObject): RouteObject => {
+    if (route.path === path) return { path, handle: route.handle as unknown, lazy };
+    if (route.children === undefined) return route;
+    return { ...route, children: route.children.map(replace) };
+  };
+  return routes.map(replace);
+}
+
+describe('page loading', () => {
+  it('shows a loading state while the first page downloads', async () => {
+    renderApp('/appointments');
+
+    expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByText(pageLoadMessages.loading)).toBeInTheDocument();
+
+    await screen.findByRole('heading', { level: 1, name: appointmentTitles.list });
+    expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+  });
+
+  it('keeps the current page, marked busy and announced, while the next one downloads', async () => {
+    const pending = new Promise<{ Component: () => null }>(() => undefined);
+    const { user } = renderRoutes(
+      routesWithLazyPage('providers', () => pending),
+      '/appointments',
+    );
+    await screen.findByRole('heading', { level: 1, name: appointmentTitles.list });
+
+    await user.click(screen.getByRole('link', { name: providerTitles.list }));
+
+    expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true');
+    expect(
+      screen.getByRole('heading', { level: 1, name: appointmentTitles.list }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(liveRegions().polite).toHaveTextContent(pageLoadMessages.loading);
+    });
+  });
+
+  it('offers a reload inside the layout when a page cannot be downloaded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { user, container } = renderRoutes(
+      routesWithLazyPage('providers', () => Promise.reject(new TypeError('Failed to fetch'))),
+      '/appointments',
+    );
+    await screen.findByRole('heading', { level: 1, name: appointmentTitles.list });
+
+    await user.click(screen.getByRole('link', { name: providerTitles.list }));
+
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: pageLoadMessages.errorTitle,
+    });
+    expect(screen.getByRole('button', { name: pageLoadMessages.reload })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: layoutMessages.primaryNav })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(heading).toHaveFocus();
+      expect(liveRegions().assertive).toHaveTextContent(pageLoadMessages.errorTitle);
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  });
 });
